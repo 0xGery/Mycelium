@@ -282,7 +282,14 @@ def verify_code(lean_bin, code, sig, prefix):
         st = "unsolved_goals" if gs and "unknown identifier" not in out.lower() and "type mismatch" not in out.lower() and "unknown tactic" not in out.lower() else "compile_error"
         return False, st, out[:1200], gs
 
-def try_closers(lean_bin, code, sig, prefix):
+def try_closers(lean_bin, code, sig, prefix, diag=""):
+    raw_lines = code.rstrip().splitlines()
+    if "no goals to be solved" in diag and len(raw_lines) > 1:
+        for trim in (1, 2):
+            if len(raw_lines) > trim:
+                ok, _, _, _ = verify_code(lean_bin, "\n".join(raw_lines[:-trim]), sig, prefix)
+                if ok:
+                    return "\n".join(raw_lines[:-trim])
     lines = [ln for ln in code.rstrip().splitlines() if ln.strip()]
     if not lines:
         return None
@@ -418,8 +425,8 @@ def main():
                     checked += 1
                     scode = extract_block(srep)
                     sok, sst, sdiag, sgs = verify_code(lean_bin, scode, sbody, cur_pfx)
-                    if not sok and sst == "unsolved_goals":
-                        closed = try_closers(lean_bin, scode, sbody, cur_pfx)
+                    if not sok and (sst == "unsolved_goals" or "no goals to be solved" in sdiag):
+                        closed = try_closers(lean_bin, scode, sbody, cur_pfx, sdiag)
                         if closed:
                             sok, scode = True, closed
                     if sok:
@@ -453,8 +460,8 @@ def main():
             checked += 1
             code = extract_block(rep)
             ok, st, diag, gs = verify_code(lean_bin, code, sig, prefix)
-            if not ok and st == "unsolved_goals":
-                closed = try_closers(lean_bin, code, sig, prefix)
+            if not ok and (st == "unsolved_goals" or "no goals to be solved" in diag):
+                closed = try_closers(lean_bin, code, sig, prefix, diag)
                 if closed:
                     ok, code = True, closed
             if ok:
@@ -689,8 +696,8 @@ export async function runProve(rawOpts: ProveOptions): Promise<ProveOutcome> {
           totalChecked++;
           const subCode = extractLeanBlock(rawSub);
           let chk = await verifyLeanCandidate(leanBin, subCode, sigBody, currentPrefix);
-          if (!chk.ok && chk.status === "unsolved_goals") {
-            const closed = await tryTacticClosers(leanBin, subCode, sigBody, currentPrefix);
+          if (!chk.ok && (chk.status === "unsolved_goals" || chk.diagnostics.includes("no goals to be solved"))) {
+            const closed = await tryTacticClosers(leanBin, subCode, sigBody, currentPrefix, chk.diagnostics);
             if (closed) chk = closed;
           }
           if (chk.ok) {
@@ -763,8 +770,8 @@ export async function runProve(rawOpts: ProveOptions): Promise<ProveOutcome> {
       totalChecked++;
       const leanCode = extractLeanBlock(rawReply);
       let chk = await verifyLeanCandidate(leanBin, leanCode, target.signature, target.prefixCode);
-      if (!chk.ok && chk.status === "unsolved_goals") {
-        const closed = await tryTacticClosers(leanBin, leanCode, target.signature, target.prefixCode);
+      if (!chk.ok && (chk.status === "unsolved_goals" || chk.diagnostics.includes("no goals to be solved"))) {
+        const closed = await tryTacticClosers(leanBin, leanCode, target.signature, target.prefixCode, chk.diagnostics);
         if (closed) chk = closed;
       }
       if (chk.ok) {

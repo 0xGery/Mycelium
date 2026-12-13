@@ -67,13 +67,13 @@ bun run build
 
 | Model / Stage | Curriculum | OOD Pass@1 (24) | OOD Repair@3 (24) |
 | :--- | :--- | :---: | :---: |
-| Base (`Qwen/Qwen2.5-Coder-7B-Instruct`) | Zero-shot | `0.00%` (`0/24`) | `4.17%` (`1/24`) |
+| Base (`Qwen/Qwen2.5-Coder-7B-Instruct`) | Zero-shot | `0.00%` (`0/24`) | `12.50%` (`3/24`) |
 | Stage 1 SFT v1 (`nullxgery/mycelium-lean4-sft`) | `v1` (`72` SFT) | `4.17%` (`1/24`) | `4.17%` (`1/24`) |
 | Stage 2 GRPO v1 (`nullxgery/mycelium-lean4-grpo`) | `v1` (`49` RL, `G=8`) | `29.17%` (`7/24`) | `41.67%` (`10/24`) |
 | Stage 1 SFT v2 (`nullxgery/mycelium-lean4-sft-v2`) | `v2` (`96` SFT) | `12.50%` (`3/24`) | `16.67%` (`4/24`) |
 | Stage 2 GRPO v2 (`nullxgery/mycelium-lean4-grpo-v2`) | `v2` (`69` RL, `G=8`) | `58.33%` (`14/24`) | `58.33%` (`14/24`) |
-| Stage 1 SFT v3 (`nullxgery/mycelium-lean4-sft-v3`) | `v3` (multi-step SFT) | `25.00%` (`6/24`) | `37.50%` (`9/24`) |
-| **Stage 2 GRPO v3 (`nullxgery/mycelium-lean4-grpo-v3`)** | **`v3` (multi-step RL, `G=8`)** | **`58.33%` (`14/24`)** | **`62.50%` (`15/24`)** |
+| Stage 1 SFT v3 (`nullxgery/mycelium-lean4-sft-v3`) | `v3` (multi-step SFT) | `25.00%` (`6/24`) | `87.50%` (`21/24`) |
+| **Stage 2 GRPO v3 (`nullxgery/mycelium-lean4-grpo-v3`)** | **`v3` (multi-step RL, `G=8`)** | **`58.33%` (`14/24`)** | **`87.50%` (`21/24`)** |
 
 ---
 

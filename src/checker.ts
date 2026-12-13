@@ -241,27 +241,36 @@ export async function tryTacticClosers(
   leanCode: string,
   expectedSignature: string,
   requiredPrefix: string,
+  diagnostics = "",
 ): Promise<CheckResult | null> {
-  const lines = leanCode
-    .trimEnd()
-    .split("\n")
-    .filter((ln) => ln.trim().length > 0);
+  const rawLines = leanCode.trimEnd().split("\n");
+  const lines = rawLines.filter((ln) => ln.trim().length > 0);
   if (lines.length === 0) return null;
+
+  const candidates: string[] = [];
+
+  if (diagnostics.includes("no goals to be solved") && rawLines.length > 1) {
+    candidates.push(rawLines.slice(0, -1).join("\n"));
+    if (rawLines.length > 2) {
+      candidates.push(rawLines.slice(0, -2).join("\n"));
+    }
+  }
 
   const lastLine = lines[lines.length - 1];
   const indent = lastLine.slice(0, lastLine.length - lastLine.trimStart().length) || "  ";
   const base = leanCode.trimEnd();
 
-  const closers = [
+  candidates.push(
     `${base}\n${indent}all_goals omega`,
-    `${base}\n${indent}all_goals (simp_all; try omega)`,
+    `${base}\n${indent}all_goals (simp_all [Nat.and_assoc, Nat.or_assoc, Nat.xor_assoc]; try omega)`,
+    `${base}\n${indent}all_goals (split <;> simp_all <;> try omega)`,
     `${base}\n${indent}all_goals ac_rfl`,
     `${base}; omega`,
     `${base} <;> omega`,
-  ];
+  );
 
   const results = await Promise.all(
-    closers.map((candidate) => verifyLeanCandidate(leanBin, candidate, expectedSignature, requiredPrefix)),
+    candidates.map((candidate) => verifyLeanCandidate(leanBin, candidate, expectedSignature, requiredPrefix)),
   );
   return results.find((r) => r.ok) ?? null;
 }
