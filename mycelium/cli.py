@@ -7,7 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from mycelium.checker import ensure_lean_binary, parse_theorem_target, verify_lean_candidate
-from mycelium.prover import run_prove
+from mycelium.prover import SENTINEL_PREFIX, run_prove
 from mycelium.refuter import refute_theorem
 
 
@@ -48,8 +48,9 @@ def cmd_refute(args: argparse.Namespace) -> int:
 def cmd_prove(args: argparse.Namespace) -> int:
     file_path = Path(args.file)
     source = file_path.read_text(encoding="utf-8")
+    quiet = args.json or args.sentinel_json
 
-    if not args.json:
+    if not quiet:
         print(f"→ planning   target `{args.theorem}` in {file_path.name}")
         target_desc = f"hf-job:{args.flavor}" if args.backend == "hf-job" else args.backend
         print(f"→ exploring  {args.candidates} candidates/round · budget={args.budget} · backend={target_desc} · model={args.adapter_id}")
@@ -65,9 +66,12 @@ def cmd_prove(args: argparse.Namespace) -> int:
         endpoint_url=args.endpoint_url,
         flavor=args.flavor,
         skip_refute=args.skip_refute,
+        stream_logs=not quiet,
     )
 
-    if args.json:
+    if args.sentinel_json:
+        print(f"{SENTINEL_PREFIX}{json.dumps(asdict(outcome))}", flush=True)
+    elif args.json:
         print(json.dumps(asdict(outcome), indent=2))
     elif outcome.outcome == "Proved":
         print("→ checking   lean 4.14.0 · 0 sorry · 0 axioms · 0 native_decide")
@@ -137,6 +141,7 @@ def main() -> None:
     p_prove.add_argument("--write", action="store_true", help="Overwrite input .lean file when Proved")
     p_prove.add_argument("--out", default=None, help="Write verified Lean 4 proof to output file")
     p_prove.add_argument("--json", action="store_true", help="Emit JSON output")
+    p_prove.add_argument("--sentinel-json", action="store_true", help=argparse.SUPPRESS)
     p_prove.set_defaults(func=cmd_prove)
 
     args = parser.parse_args()

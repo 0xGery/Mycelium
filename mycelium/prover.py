@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from mycelium.checker import (
 from mycelium.refuter import refute_theorem
 
 DEFAULT_REPO_URL = "git+https://github.com/0xGery/Mycelium.git#egg=mycelium-lean4[local]"
+SENTINEL_PREFIX = "MYCELIUM_OUTCOME_JSON:"
 
 
 @dataclass
@@ -181,22 +183,6 @@ def _score_progress(res: CheckResult) -> tuple[int, int]:
     return (0, 0)
 
 
-def _extract_remote_outcome(output: str) -> dict | None:
-    lines = output.splitlines()
-    for i in range(len(lines) - 1, -1, -1):
-        if lines[i].strip() == "}":
-            for j in range(i - 1, -1, -1):
-                if lines[j].strip() == "{":
-                    block = "\n".join(lines[j : i + 1])
-                    try:
-                        obj = json.loads(block)
-                        if isinstance(obj, dict) and "outcome" in obj and "theorem" in obj:
-                            return obj
-                    except json.JSONDecodeError:
-                        continue
-    return None
-
-
 def _run_prove_hf_job(
     source_code: str,
     theorem_name: str,
@@ -206,6 +192,7 @@ def _run_prove_hf_job(
     adapter_id: str,
     flavor: str,
     t0: float,
+    stream_logs: bool = True,
 ) -> ProveOutcome:
     hf_bin = shutil.which("hf")
     if not hf_bin:
@@ -242,11 +229,40 @@ def _run_prove_hf_job(
             "--adapter-id",
             adapter_id,
             "--skip-refute",
-            "--json",
+            "--sentinel-json",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        combined = "\n".join(p for p in (res.stdout, res.stderr) if p)
-        payload = _extract_remote_outcome(combined)
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        assert proc.stdout is not None
+        tail_lines: list[str] = []
+        payload: dict | None = None
+
+        for raw_line in proc.stdout:
+            line = raw_line.rstrip("\n")
+            if SENTINEL_PREFIX in line:
+                raw_json = line.split(SENTINEL_PREFIX, 1)[1].strip()
+                payload = json.loads(raw_json)
+                continue
+            tail_lines.append(line)
+            if len(tail_lines) > 40:
+                tail_lines.pop(0)
+            if stream_logs and (
+                "url:" in line
+                or "id:" in line
+                or "Loading weights:" in line
+                or "→ " in line
+                or "✓ " in line
+                or "✗ " in line
+                or "? " in line
+            ):
+                print(f"  [hf-job] {line.strip()}", file=sys.stderr, flush=True)
+
+        rc = proc.wait()
         if payload is None:
             return ProveOutcome(
                 outcome="Stuck",
@@ -254,7 +270,7 @@ def _run_prove_hf_job(
                 elapsed_s=round(time.time() - t0, 2),
                 rounds_used=0,
                 candidates_checked=0,
-                diagnostics=f"HF Job exited with code {res.returncode} without JSON payload:\n{combined[-1500:]}",
+                diagnostics=f"HF Job exited with code {rc} without sentinel payload:\n" + "\n".join(tail_lines),
             )
 
         return ProveOutcome(
@@ -282,11 +298,11 @@ def run_prove(
     endpoint_url: str | None = None,
     flavor: str = "h200",
     skip_refute: bool = False,
+    stream_logs: bool = True,
 ) -> ProveOutcome:
     t0 = time.time()
     target = parse_theorem_target(source_code, theorem_name)
 
-    # 1. Pre-flight counterexample check -> False (runs locally in <1s if Lean is present)
     if not skip_refute:
         lean_bin = ensure_lean_binary()
         ref = refute_theorem(lean_bin, target)
@@ -301,7 +317,6 @@ def run_prove(
                 diagnostics=ref.reason,
             )
 
-    # 2. Remote Hugging Face Jobs GPU execution (default on macOS)
     if backend == "hf-job":
         return _run_prove_hf_job(
             source_code=source_code,
@@ -312,9 +327,9 @@ def run_prove(
             adapter_id=adapter_id,
             flavor=flavor,
             t0=t0,
+            stream_logs=stream_logs,
         )
 
-    # 3. Direct Explore -> Check -> Re-plan loop (HF Inference Endpoint or GPU worker)
     lean_bin = ensure_lean_binary()
     prover = HFProverBackend(
         backend=backend,
