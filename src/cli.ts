@@ -5,15 +5,20 @@ import { parseArgs } from "node:util";
 import { ensureLeanBinary, parseTheoremTarget, verifyLeanCandidate } from "./checker";
 import { liftOpenGoalToLemma, runProve } from "./prover";
 import { refuteTheorem } from "./refuter";
+import { inspectNextSubgoal, runRepoProve } from "./repo";
 import { startServer } from "./server";
 
 function usage(): never {
-  console.error(`Usage:
-  mycelium check  <file.lean> --theorem <name> [--json]
-  mycelium refute <file.lean> --theorem <name> [--json]
-  mycelium split  <file.lean> --theorem <name> [--json]
-  mycelium prove  <file.lean> --theorem <name> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--write] [--out <file>] [--json]
-  mycelium serve  [--port 8420]`);
+  console.error([
+    "Usage:",
+    "  mycelium check  <file.lean> --theorem <name> [--json]",
+    "  mycelium refute <file.lean> --theorem <name> [--json]",
+    "  mycelium split  <file.lean> --theorem <name> [--json]",
+    "  mycelium next   <file.lean> --theorem <name> [--json]",
+    "  mycelium prove  <file.lean> --theorem <name> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--write] [--out <file>] [--json]",
+    "  mycelium repo   <dir-or-file> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--dry-run] [--write] [--json]",
+    "  mycelium serve  [--port 8420]",
+  ].join("\n"));
   process.exit(1);
 }
 
@@ -28,7 +33,7 @@ async function main() {
       options: { port: { type: "string", default: "8420" } },
     });
     const srv = startServer(Number(values.port));
-    console.log(`✓ Mycelium L4 HTTP server listening on http://localhost:${srv.port}`);
+    console.log("✓ Mycelium L4 HTTP server listening on http://localhost:" + srv.port);
     return;
   }
 
@@ -45,15 +50,59 @@ async function main() {
       "adapter-id": { type: "string", default: "nullxgery/mycelium-lean4-grpo-v3" },
       "endpoint-url": { type: "string" },
       "skip-refute": { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
       write: { type: "boolean", default: false },
       out: { type: "string" },
       json: { type: "boolean", default: false },
     },
   });
 
-  const filePath = positionals[0];
-  if (!filePath || !values.theorem) usage();
-  const source = await readFile(filePath, "utf8");
+  const targetPath = positionals[0];
+  if (!targetPath) usage();
+
+  if (command === "repo") {
+    const backend = values.backend === "hf-endpoint" ? "hf-endpoint" : "hf-job";
+    const res = await runRepoProve({
+      targetPath,
+      budgetRounds: Number(values.budget),
+      candidatesPerRound: Number(values.candidates),
+      backend,
+      baseModelId: values["base-model-id"],
+      adapterId: values["adapter-id"],
+      endpointUrl: values["endpoint-url"],
+      flavor: values.flavor,
+      skipRefute: values["skip-refute"],
+      dryRun: values["dry-run"],
+      write: values.write,
+      streamLogs: !values.json,
+      onProgress: values.json ? undefined : (msg) => console.log(msg),
+    });
+
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else if (values["dry-run"]) {
+      console.log("→ repo plan  " + res.totalObligations + " obligation(s) across " + res.filesScanned + " file(s)");
+      res.items.forEach((item, idx) => {
+        const deps = item.dependsOn.length > 0 ? "  [after: " + item.dependsOn.join(", ") + "]" : "";
+        console.log("  " + (idx + 1) + ". " + item.id + deps);
+      });
+    } else {
+      console.log(
+        "\n=== REPO SUMMARY (" + res.elapsed_s.toFixed(2) + "s) ===\n" +
+          "  Proved: " + res.proved + "/" + res.totalObligations +
+          " | False: " + res.falsified +
+          " | Stuck: " + res.stuck +
+          " | Skipped: " + res.skipped,
+      );
+    }
+
+    if (res.falsified > 0) process.exit(2);
+    if (!values["dry-run"] && (res.stuck > 0 || res.skipped > 0)) process.exit(3);
+    process.exit(0);
+  }
+
+  if (!values.theorem) usage();
+  const source = await readFile(targetPath, "utf8");
 
   if (command === "check") {
     const leanBin = await ensureLeanBinary();
@@ -62,9 +111,9 @@ async function main() {
     if (values.json) {
       console.log(JSON.stringify(res, null, 2));
     } else if (res.ok) {
-      console.log(`✓ Proved     ${target.name}  (0 sorry · 0 axioms · 0 native_decide)`);
+      console.log("✓ Proved     " + target.name + "  (0 sorry · 0 axioms · 0 native_decide)");
     } else {
-      console.log(`✗ Rejected   ${target.name}  [${res.status}]`);
+      console.log("✗ Rejected   " + target.name + "  [" + res.status + "]");
       console.log(res.diagnostics);
     }
     process.exit(res.ok ? 0 : 1);
@@ -77,9 +126,9 @@ async function main() {
     if (values.json) {
       console.log(JSON.stringify(res, null, 2));
     } else if (res.falsified) {
-      console.log(`✗ False      ${target.name}  counterexample: ${res.counterexample}`);
+      console.log("✗ False      " + target.name + "  counterexample: " + res.counterexample);
     } else {
-      console.log(`? Unrefuted  ${target.name}  (${res.reason})`);
+      console.log("? Unrefuted  " + target.name + "  (" + res.reason + ")");
     }
     process.exit(res.falsified ? 2 : 0);
   }
@@ -97,21 +146,43 @@ async function main() {
     if (values.json) {
       console.log(JSON.stringify({ theorem: target.name, openGoals: chk.openGoals, liftedSubgoals: lifted }, null, 2));
     } else {
-      console.log(`→ split      ${target.name} (${chk.openGoals.length} open goal(s), ${lifted.length} lifted)`);
+      console.log("→ split      " + target.name + " (" + chk.openGoals.length + " open goal(s), " + lifted.length + " lifted)");
       for (const sig of lifted) {
-        console.log(`  + ${sig}`);
+        console.log("  + " + sig);
       }
     }
     process.exit(0);
   }
 
+  if (command === "next") {
+    const res = await inspectNextSubgoal(source, values.theorem);
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else if (res.status === "ok") {
+      console.log("✓ Complete   " + res.theorem + "  (0 remaining subgoals)");
+    } else {
+      console.log("→ next       " + res.theorem + "  [" + res.status + "] (" + res.openGoals.length + " open subgoal(s))");
+      for (const g of res.openGoals) {
+        console.log("\n" + g);
+      }
+      if (res.liftedSubgoals.length > 0) {
+        console.log("\n→ lifted subgoal signatures:");
+        for (const sig of res.liftedSubgoals) {
+          console.log("  + " + sig);
+        }
+      }
+    }
+    process.exit(res.status === "ok" ? 0 : 1);
+  }
+
   if (command === "prove") {
     const backend = values.backend === "hf-endpoint" ? "hf-endpoint" : "hf-job";
     if (!values.json) {
-      console.log(`→ planning   target \`${values.theorem}\` in ${basename(filePath)}`);
-      const targetDesc = backend === "hf-job" ? `hf-job:${values.flavor}` : backend;
+      console.log("→ planning   target `" + values.theorem + "` in " + basename(targetPath));
+      const targetDesc = backend === "hf-job" ? "hf-job:" + values.flavor : backend;
       console.log(
-        `→ exploring  ${values.candidates} candidates/round · budget=${values.budget} · backend=${targetDesc} · model=${values["adapter-id"]}`,
+        "→ exploring  " + values.candidates + " candidates/round · budget=" + values.budget +
+          " · backend=" + targetDesc + " · model=" + values["adapter-id"],
       );
     }
 
@@ -133,33 +204,37 @@ async function main() {
       console.log(JSON.stringify(outcome, null, 2));
     } else if (outcome.outcome === "Proved") {
       if (outcome.helper_lemmas && outcome.helper_lemmas.length > 0) {
-        console.log(`→ decomposed ${outcome.helper_lemmas.length} verified helper theorem(s)`);
+        console.log("→ decomposed " + outcome.helper_lemmas.length + " verified helper theorem(s)");
       }
       console.log("→ checking   lean 4.14.0 · 0 sorry · 0 axioms · 0 native_decide");
-      console.log(`✓ Proved     ${outcome.theorem}  (${outcome.elapsed_s.toFixed(2)}s, ${outcome.candidates_checked} checked)`);
+      console.log(
+        "✓ Proved     " + outcome.theorem + "  (" + outcome.elapsed_s.toFixed(2) + "s, " + outcome.candidates_checked + " checked)",
+      );
       if (outcome.verified_code) {
         if (values.write) {
-          await writeFile(filePath, outcome.verified_code + "\n", "utf8");
-          console.log(`→ wrote      verified proof to ${filePath}`);
+          await writeFile(targetPath, outcome.verified_code + "\n", "utf8");
+          console.log("→ wrote      verified proof to " + targetPath);
         } else if (values.out) {
           await writeFile(values.out, outcome.verified_code + "\n", "utf8");
-          console.log(`→ wrote      verified proof to ${values.out}`);
+          console.log("→ wrote      verified proof to " + values.out);
         } else {
           console.log("\n" + outcome.verified_code);
         }
       }
     } else if (outcome.outcome === "False") {
-      console.log(`✗ False      ${outcome.theorem}  (${outcome.elapsed_s.toFixed(2)}s)`);
-      console.log(`  counterexample: ${outcome.counterexample}`);
+      console.log("✗ False      " + outcome.theorem + "  (" + outcome.elapsed_s.toFixed(2) + "s)");
+      console.log("  counterexample: " + outcome.counterexample);
     } else {
-      console.log(`? Stuck      ${outcome.theorem}  (${outcome.elapsed_s.toFixed(2)}s, ${outcome.candidates_checked} checked)`);
+      console.log(
+        "? Stuck      " + outcome.theorem + "  (" + outcome.elapsed_s.toFixed(2) + "s, " + outcome.candidates_checked + " checked)",
+      );
       if (outcome.open_goals && outcome.open_goals.length > 0) {
         console.log("  open subgoals:");
         for (const g of outcome.open_goals) {
-          console.log(`    ${g}`);
+          console.log("    " + g);
         }
       }
-      console.log(`  diagnostics:\n${outcome.diagnostics}`);
+      console.log("  diagnostics:\n" + outcome.diagnostics);
     }
 
     if (outcome.outcome === "Proved") process.exit(0);
@@ -171,6 +246,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`Error: ${(err as Error).message}`);
+  console.error("Error: " + (err as Error).message);
   process.exit(1);
 });

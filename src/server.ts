@@ -1,6 +1,7 @@
 import { ensureLeanBinary, parseTheoremTarget, verifyLeanCandidate } from "./checker";
 import { liftOpenGoalToLemma, runProve } from "./prover";
 import { refuteTheorem } from "./refuter";
+import { inspectNextSubgoal, runRepoProve } from "./repo";
 
 export function startServer(port = 8420) {
   return Bun.serve({
@@ -8,7 +9,7 @@ export function startServer(port = 8420) {
     async fetch(req) {
       const url = new URL(req.url);
       if (req.method === "GET" && url.pathname === "/health") {
-        return Response.json({ ok: true, service: "mycelium-lean4", runtime: `bun-${Bun.version}` });
+        return Response.json({ ok: true, service: "mycelium-lean4", runtime: "bun-" + Bun.version });
       }
 
       if (req.method !== "POST") {
@@ -44,6 +45,11 @@ export function startServer(port = 8420) {
           return Response.json({ theorem, openGoals: check.openGoals, liftedSubgoals: lifted });
         }
 
+        if (url.pathname === "/next") {
+          const res = await inspectNextSubgoal(code, theorem);
+          return Response.json(res);
+        }
+
         if (url.pathname === "/prove") {
           const outcome = await runProve({
             sourceCode: code,
@@ -61,7 +67,25 @@ export function startServer(port = 8420) {
           return Response.json(outcome);
         }
 
-        return Response.json({ error: `Unknown route ${url.pathname}` }, { status: 404 });
+        if (url.pathname === "/repo") {
+          const res = await runRepoProve({
+            targetPath: String(body.path ?? "."),
+            budgetRounds: Number(body.budget ?? 3),
+            candidatesPerRound: Number(body.candidates ?? 4),
+            backend: (body.backend as "hf-job" | "hf-endpoint") ?? "hf-job",
+            baseModelId: String(body.baseModelId ?? "Qwen/Qwen2.5-Coder-7B-Instruct"),
+            adapterId: String(body.adapterId ?? "nullxgery/mycelium-lean4-grpo-v3"),
+            endpointUrl: body.endpointUrl ? String(body.endpointUrl) : undefined,
+            flavor: String(body.flavor ?? "h200"),
+            skipRefute: Boolean(body.skipRefute ?? false),
+            dryRun: Boolean(body.dryRun ?? false),
+            write: Boolean(body.write ?? false),
+            streamLogs: false,
+          });
+          return Response.json(res);
+        }
+
+        return Response.json({ error: "Unknown route " + url.pathname }, { status: 404 });
       } catch (err) {
         return Response.json({ error: (err as Error).message }, { status: 400 });
       }

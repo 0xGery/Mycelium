@@ -2,7 +2,7 @@
 
 **Machine-checked formal verification engine for Lean 4.**
 
-Testing covers what you thought of; proofs cover everything. Give Mycelium a theorem or an unfinished proof file: it decomposes proof obligations, explores candidate strategies, and filters every attempt through the Lean 4 kernel (`leanprover/lean4:v4.14.0`). Nothing reaches you unless the machine checker accepts it.
+Testing covers what you thought of; proofs cover everything. Give Mycelium a theorem, an unfinished proof file, or an entire Lean 4 repository: it decomposes proof obligations, resolves dependencies topologically, explores candidate strategies, and filters every attempt through the Lean 4 kernel (`leanprover/lean4:v4.14.0`). Nothing reaches you unless the machine checker accepts it.
 
 > *"Nobody has to trust whoever, or whatever, wrote the code."*
 
@@ -10,7 +10,7 @@ Testing covers what you thought of; proofs cover everything. Give Mycelium a the
 
 ## Architecture
 
-* **Local Engine & CLI (`src/*.ts`, Bun + TypeScript):** Fast parallel Lean 4 kernel verification (`Bun.spawn`), `#eval` counterexample refutation, goal-state sub-lemma lifting (`split`), deterministic tactic closers, and an L4 JSON HTTP server (`serve`).
+* **Local Engine & CLI (`src/*.ts`, Bun + TypeScript):** Fast parallel Lean 4 kernel verification (`Bun.spawn`), `#eval` counterexample refutation (`refute`), open-subgoal inspection (`next`), goal-state sub-lemma lifting (`split`), dependency-ordered repo-wide `sorry` resolution (`repo`), and an L4 JSON HTTP server (`serve`).
 * **Remote RLVR Prover & Training (`scripts/*.py`, Hugging Face Jobs H200):** Executes neural proof generation (`nullxgery/mycelium-lean4-grpo-v3`), dataset synthesis (`build_lean4_v3.py`), and online GRPO training (`train_lean4_grpo.py`) on cloud GPUs without local Python/PyTorch dependencies.
 
 ### Three Outcomes
@@ -39,13 +39,20 @@ bun run build
 # 2. Catch false propositions via Lean 4 #eval counterexamples (<1s)
 ./bin/mycelium refute examples/buggy_clamp.lean --theorem buggyClamp_lt_10
 
-# 3. Lift open goals into type-checked helper theorem signatures
+# 3. Inspect remaining open subgoals and lifted helper signatures (<1s)
+./bin/mycelium next examples/repo_demo/Chain.lean --theorem appendCustom_nil
+
+# 4. Lift open goals into type-checked helper theorem signatures
 ./bin/mycelium split examples/tree_mirror.lean --theorem nodeCount_mirror
 
-# 4. Prove a theorem via Hugging Face Jobs (H200) with Plan -> Split -> Explore -> Assemble
+# 5. Prove a single theorem via Hugging Face Jobs (H200) with Plan -> Split -> Explore -> Assemble
 ./bin/mycelium prove examples/tree_mirror.lean --theorem nodeCount_mirror --out results/verified/tree_mirror_verified.lean
 
-# 5. Start the L4 JSON HTTP server (/check, /refute, /split, /prove)
+# 6. Plan or prove all `sorry` obligations across a multi-file Lean 4 repository
+./bin/mycelium repo examples/repo_demo --dry-run
+./bin/mycelium repo examples/repo_demo --write
+
+# 7. Start the L4 JSON HTTP server (/check, /refute, /split, /next, /prove, /repo)
 ./bin/mycelium serve --port 8420
 ```
 
@@ -81,16 +88,17 @@ bun run build
 
 ```text
 ├── src/
-│   ├── cli.ts                  # `mycelium check | refute | split | prove | serve`
+│   ├── cli.ts                  # `mycelium check | refute | split | next | prove | repo | serve`
 │   ├── checker.ts              # Lean 4 sandbox runner, signature lock, forbidden-token gate
 │   ├── refuter.ts              # Lean 4 `#eval` boundary & domain counterexample search
 │   ├── prover.ts               # Plan -> Split -> Explore -> Assemble + HF Jobs GPU dispatch
+│   ├── repo.ts                 # Dependency-ordered multi-file `sorry` solver & `next` inspector
 │   └── server.ts               # Bun.serve() L4 HTTP API
 ├── scripts/
 │   ├── build_lean4_dataset.py  # v1/v2 dataset synthesis and verification
 │   ├── build_lean4_v3.py       # v3 multi-step curriculum generator
 │   ├── train_lean4_grpo.py     # Stage 1 SFT + Stage 2 Online GRPO training on H200
 │   └── eval_mycelium_ood.py    # 24-task OOD evaluation harness
-├── examples/                   # Sample Lean 4 obligations (valid, buggy, inductive)
+├── examples/                   # Sample Lean 4 obligations & multi-file repo demo
 └── results/                    # Archived OOD evaluation traces and verified proofs
 ```
