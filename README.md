@@ -11,7 +11,7 @@ Testing covers what you thought of; proofs cover everything. Give Mycelium a the
 ## Architecture
 
 * **Local Engine & CLI (`src/*.ts`, Bun + TypeScript):** Fast parallel Lean 4 kernel verification (`Bun.spawn`), `#eval` counterexample refutation, goal-state sub-lemma lifting (`split`), deterministic tactic closers, and an L4 JSON HTTP server (`serve`).
-* **Remote RLVR Prover & Training (`scripts/*.py`, Hugging Face Jobs H200):** Executes neural proof generation (`nullxgery/mycelium-lean4-grpo-v2`), dataset synthesis (`build_lean4_v3.py`), and online GRPO training (`train_lean4_grpo.py`) on cloud GPUs without local Python/PyTorch dependencies.
+* **Remote RLVR Prover & Training (`scripts/*.py`, Hugging Face Jobs H200):** Executes neural proof generation (`nullxgery/mycelium-lean4-grpo-v3`), dataset synthesis (`build_lean4_v3.py`), and online GRPO training (`train_lean4_grpo.py`) on cloud GPUs without local Python/PyTorch dependencies.
 
 ### Three Outcomes
 Every verification run terminates in one of three explicit states:
@@ -59,19 +59,21 @@ bun run build
 | :--- | :--- | :--- |
 | **Dataset v1** | [`nullxgery/mycelium-lean4-v1`](https://huggingface.co/datasets/nullxgery/mycelium-lean4-v1) | `142` compiler-verified Lean 4 obligations (`72` SFT / `49` RL / `21` test) |
 | **Dataset v2** | [`nullxgery/mycelium-lean4-v2`](https://huggingface.co/datasets/nullxgery/mycelium-lean4-v2) | `195` compiler-verified Lean 4 obligations (`96` SFT / `69` RL / `30` test) |
-| **Dataset v3** | [`nullxgery/mycelium-lean4-v3`](https://huggingface.co/datasets/nullxgery/mycelium-lean4-v3) | Multi-step curriculum filtering out 1-line lemma shortcuts and adding `structure` + `omega`, nested ADT, `generalizing` induction, and helper-lemma chains |
-| **Stage 1 SFT v2** | [`nullxgery/mycelium-lean4-sft-v2`](https://huggingface.co/nullxgery/mycelium-lean4-sft-v2) | Cold-start LoRA SFT adapter on `Qwen/Qwen2.5-Coder-7B-Instruct` (`v2`) |
-| **Stage 2 GRPO v2** | [`nullxgery/mycelium-lean4-grpo-v2`](https://huggingface.co/nullxgery/mycelium-lean4-grpo-v2) | Online GRPO adapter (`G=8`, shaped Lean 4 compiler rewards, `v2`) |
+| **Dataset v3** | [`nullxgery/mycelium-lean4-v3`](https://huggingface.co/datasets/nullxgery/mycelium-lean4-v3) | Multi-step curriculum adding `structure` + `omega`, nested ADT, `generalizing` induction, and helper-lemma chains |
+| **Stage 1 SFT v3** | [`nullxgery/mycelium-lean4-sft-v3`](https://huggingface.co/nullxgery/mycelium-lean4-sft-v3) | Cold-start LoRA SFT adapter on `Qwen/Qwen2.5-Coder-7B-Instruct` (`v3`) |
+| **Stage 2 GRPO v3** | [`nullxgery/mycelium-lean4-grpo-v3`](https://huggingface.co/nullxgery/mycelium-lean4-grpo-v3) | Online GRPO adapter (`G=8`, shaped Lean 4 compiler rewards, `v3`) |
 
 ### Out-of-Distribution Evaluation (`mycelium-lean4-ood-24`)
 
-| Model / Stage | Curriculum | ID Test Pass@1 | OOD Pass@1 (24) | OOD Repair@3 (24) |
-| :--- | :--- | :---: | :---: | :---: |
-| Base (`Qwen/Qwen2.5-Coder-7B-Instruct`) | Zero-shot | `0.00%` (`0/21`) / `6.67%` (`2/30`) | `0.00%` (`0/24`) | `8.33%` (`2/24`) |
-| Stage 1 SFT v1 (`nullxgery/mycelium-lean4-sft`) | `v1` (`72` SFT) | `80.95%` (`17/21`) | `4.17%` (`1/24`) | `4.17%` (`1/24`) |
-| Stage 2 GRPO v1 (`nullxgery/mycelium-lean4-grpo`) | `v1` (`49` RL, `G=8`) | `100.00%` (`21/21`) | `29.17%` (`7/24`) | `41.67%` (`10/24`) |
-| Stage 1 SFT v2 (`nullxgery/mycelium-lean4-sft-v2`) | `v2` (`96` SFT) | `63.33%` (`19/30`) | `12.50%` (`3/24`) | `16.67%` (`4/24`) |
-| **Stage 2 GRPO v2 (`nullxgery/mycelium-lean4-grpo-v2`)** | **`v2` (`69` RL, `G=8`)** | **`90.00%` (`27/30`)** | **`58.33%` (`14/24`)** | **`58.33%` (`14/24`)** |
+| Model / Stage | Curriculum | OOD Pass@1 (24) | OOD Repair@3 (24) |
+| :--- | :--- | :---: | :---: |
+| Base (`Qwen/Qwen2.5-Coder-7B-Instruct`) | Zero-shot | `0.00%` (`0/24`) | `4.17%` (`1/24`) |
+| Stage 1 SFT v1 (`nullxgery/mycelium-lean4-sft`) | `v1` (`72` SFT) | `4.17%` (`1/24`) | `4.17%` (`1/24`) |
+| Stage 2 GRPO v1 (`nullxgery/mycelium-lean4-grpo`) | `v1` (`49` RL, `G=8`) | `29.17%` (`7/24`) | `41.67%` (`10/24`) |
+| Stage 1 SFT v2 (`nullxgery/mycelium-lean4-sft-v2`) | `v2` (`96` SFT) | `12.50%` (`3/24`) | `16.67%` (`4/24`) |
+| Stage 2 GRPO v2 (`nullxgery/mycelium-lean4-grpo-v2`) | `v2` (`69` RL, `G=8`) | `58.33%` (`14/24`) | `58.33%` (`14/24`) |
+| Stage 1 SFT v3 (`nullxgery/mycelium-lean4-sft-v3`) | `v3` (multi-step SFT) | `25.00%` (`6/24`) | `37.50%` (`9/24`) |
+| **Stage 2 GRPO v3 (`nullxgery/mycelium-lean4-grpo-v3`)** | **`v3` (multi-step RL, `G=8`)** | **`58.33%` (`14/24`)** | **`62.50%` (`15/24`)** |
 
 ---
 
