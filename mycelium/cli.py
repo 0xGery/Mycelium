@@ -51,7 +51,8 @@ def cmd_prove(args: argparse.Namespace) -> int:
 
     if not args.json:
         print(f"→ planning   target `{args.theorem}` in {file_path.name}")
-        print(f"→ exploring  {args.candidates} candidates/round · budget={args.budget} · model={args.adapter_id}")
+        target_desc = f"hf-job:{args.flavor}" if args.backend == "hf-job" else args.backend
+        print(f"→ exploring  {args.candidates} candidates/round · budget={args.budget} · backend={target_desc} · model={args.adapter_id}")
 
     outcome = run_prove(
         source_code=source,
@@ -62,6 +63,7 @@ def cmd_prove(args: argparse.Namespace) -> int:
         base_model_id=args.base_model_id,
         adapter_id=args.adapter_id,
         endpoint_url=args.endpoint_url,
+        flavor=args.flavor,
         skip_refute=args.skip_refute,
     )
 
@@ -116,17 +118,18 @@ def main() -> None:
     p_refute.add_argument("--json", action="store_true", help="Emit JSON output")
     p_refute.set_defaults(func=cmd_refute)
 
-    p_prove = sub.add_parser("prove", help="Prove or refute a Lean 4 theorem with compiler-in-the-loop repair")
+    p_prove = sub.add_parser("prove", help="Prove or refute a Lean 4 theorem via Hugging Face")
     p_prove.add_argument("file", help="Path to .lean file")
     p_prove.add_argument("--theorem", required=True, help="Target theorem name")
     p_prove.add_argument("--budget", type=int, default=3, help="Max explore/re-plan rounds (default: 3)")
     p_prove.add_argument("--candidates", type=int, default=4, help="Parallel candidates per round (default: 4)")
     p_prove.add_argument(
         "--backend",
-        choices=["local", "hf-endpoint"],
-        default="local",
-        help="Inference backend: local PEFT weights or HF Inference Endpoint",
+        choices=["hf-job", "hf-endpoint", "local"],
+        default="hf-job",
+        help="Execution backend (default: hf-job on Hugging Face Jobs)",
     )
+    p_prove.add_argument("--flavor", default="h200", help="HF Jobs hardware flavor (default: h200)")
     p_prove.add_argument("--base-model-id", default="Qwen/Qwen2.5-Coder-7B-Instruct")
     p_prove.add_argument("--adapter-id", default="nullxgery/mycelium-lean4-grpo-v2")
     p_prove.add_argument("--endpoint-url", default=None, help="HF Inference Endpoint or OpenAI-compatible URL")

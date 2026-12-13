@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from mycelium.checker import (
     CheckResult,
@@ -13,6 +18,8 @@ from mycelium.checker import (
     verify_lean_candidate,
 )
 from mycelium.refuter import refute_theorem
+
+DEFAULT_REPO_URL = "git+https://github.com/0xGery/Mycelium.git#egg=mycelium-lean4[local]"
 
 
 @dataclass
@@ -30,11 +37,11 @@ class ProveOutcome:
 
 
 class HFProverBackend:
-    """Generates Lean 4 proof candidates using nullxgery/mycelium-lean4-grpo-v2."""
+    """Generates Lean 4 proof candidates via HF Inference Endpoint or GPU worker."""
 
     def __init__(
         self,
-        backend: str = "local",
+        backend: str = "hf-job",
         base_model_id: str = "Qwen/Qwen2.5-Coder-7B-Instruct",
         adapter_id: str = "nullxgery/mycelium-lean4-grpo-v2",
         endpoint_url: str | None = None,
@@ -56,8 +63,8 @@ class HFProverBackend:
             from transformers import AutoModelForCausalLM, AutoTokenizer
         except ImportError as exc:
             raise RuntimeError(
-                "Local neural prover requires `torch`, `transformers`, and `peft`. "
-                "Run with `uv run --extra local mycelium prove ...` or pass `--backend hf-endpoint`."
+                "Local GPU/CPU execution requires `torch`, `transformers`, and `peft`. "
+                "Use `--backend hf-job` (default) or `--backend hf-endpoint`."
             ) from exc
 
         self._tok = AutoTokenizer.from_pretrained(self.base_model_id)
@@ -115,7 +122,6 @@ class HFProverBackend:
         prompt_len = inputs["input_ids"].shape[1]
 
         replies = []
-        # Candidate 0: deterministic greedy pass
         with torch.no_grad():
             greedy_out = self._model.generate(
                 **inputs,
@@ -125,7 +131,6 @@ class HFProverBackend:
             )
         replies.append(self._tok.decode(greedy_out[0][prompt_len:], skip_special_tokens=True))
 
-        # Candidates 1..k-1: parallel sampled exploration
         if num_candidates > 1:
             with torch.no_grad():
                 sampled_out = self._model.generate(
@@ -176,23 +181,114 @@ def _score_progress(res: CheckResult) -> tuple[int, int]:
     return (0, 0)
 
 
+def _extract_remote_outcome(output: str) -> dict | None:
+    lines = output.splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip() == "}":
+            for j in range(i - 1, -1, -1):
+                if lines[j].strip() == "{":
+                    block = "\n".join(lines[j : i + 1])
+                    try:
+                        obj = json.loads(block)
+                        if isinstance(obj, dict) and "outcome" in obj and "theorem" in obj:
+                            return obj
+                    except json.JSONDecodeError:
+                        continue
+    return None
+
+
+def _run_prove_hf_job(
+    source_code: str,
+    theorem_name: str,
+    budget_rounds: int,
+    candidates_per_round: int,
+    base_model_id: str,
+    adapter_id: str,
+    flavor: str,
+    t0: float,
+) -> ProveOutcome:
+    hf_bin = shutil.which("hf")
+    if not hf_bin:
+        raise RuntimeError("`hf` CLI not found in PATH. Install `huggingface_hub[cli]` first.")
+
+    with tempfile.TemporaryDirectory(prefix="mycelium_hfjob_") as tmpdir:
+        tmp_lean = Path(tmpdir) / "target.lean"
+        tmp_lean.write_text(source_code, encoding="utf-8")
+
+        cmd = [
+            hf_bin,
+            "jobs",
+            "uv",
+            "run",
+            "--flavor",
+            flavor,
+            "--secrets",
+            "HF_TOKEN",
+            "--with",
+            DEFAULT_REPO_URL,
+            "mycelium",
+            "prove",
+            str(tmp_lean),
+            "--theorem",
+            theorem_name,
+            "--budget",
+            str(budget_rounds),
+            "--candidates",
+            str(candidates_per_round),
+            "--backend",
+            "local",
+            "--base-model-id",
+            base_model_id,
+            "--adapter-id",
+            adapter_id,
+            "--skip-refute",
+            "--json",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        combined = "\n".join(p for p in (res.stdout, res.stderr) if p)
+        payload = _extract_remote_outcome(combined)
+        if payload is None:
+            return ProveOutcome(
+                outcome="Stuck",
+                theorem=theorem_name,
+                elapsed_s=round(time.time() - t0, 2),
+                rounds_used=0,
+                candidates_checked=0,
+                diagnostics=f"HF Job exited with code {res.returncode} without JSON payload:\n{combined[-1500:]}",
+            )
+
+        return ProveOutcome(
+            outcome=payload["outcome"],
+            theorem=payload["theorem"],
+            elapsed_s=round(time.time() - t0, 2),
+            rounds_used=payload.get("rounds_used", budget_rounds),
+            candidates_checked=payload.get("candidates_checked", 0),
+            verified_code=payload.get("verified_code"),
+            counterexample=payload.get("counterexample"),
+            partial_code=payload.get("partial_code"),
+            open_goals=payload.get("open_goals"),
+            diagnostics=payload.get("diagnostics", ""),
+        )
+
+
 def run_prove(
     source_code: str,
     theorem_name: str,
     budget_rounds: int = 3,
     candidates_per_round: int = 4,
-    backend: str = "local",
+    backend: str = "hf-job",
     base_model_id: str = "Qwen/Qwen2.5-Coder-7B-Instruct",
     adapter_id: str = "nullxgery/mycelium-lean4-grpo-v2",
     endpoint_url: str | None = None,
+    flavor: str = "h200",
     skip_refute: bool = False,
 ) -> ProveOutcome:
     t0 = time.time()
-    lean_bin = ensure_lean_binary()
     target = parse_theorem_target(source_code, theorem_name)
 
-    # 1. Pre-flight counterexample check -> False
+    # 1. Pre-flight counterexample check -> False (runs locally in <1s if Lean is present)
     if not skip_refute:
+        lean_bin = ensure_lean_binary()
         ref = refute_theorem(lean_bin, target)
         if ref.falsified:
             return ProveOutcome(
@@ -205,7 +301,21 @@ def run_prove(
                 diagnostics=ref.reason,
             )
 
-    # 2. Explore -> Check -> Re-plan loop
+    # 2. Remote Hugging Face Jobs GPU execution (default on macOS)
+    if backend == "hf-job":
+        return _run_prove_hf_job(
+            source_code=source_code,
+            theorem_name=theorem_name,
+            budget_rounds=budget_rounds,
+            candidates_per_round=candidates_per_round,
+            base_model_id=base_model_id,
+            adapter_id=adapter_id,
+            flavor=flavor,
+            t0=t0,
+        )
+
+    # 3. Direct Explore -> Check -> Re-plan loop (HF Inference Endpoint or GPU worker)
+    lean_bin = ensure_lean_binary()
     prover = HFProverBackend(
         backend=backend,
         base_model_id=base_model_id,
@@ -259,7 +369,6 @@ def run_prove(
                 ),
             })
 
-    # 3. Exhausted budget without full proof -> Stuck
     stuck_code = best_attempt[1].lean_code if best_attempt else None
     stuck_goals = best_attempt[1].open_goals if best_attempt else []
     stuck_diag = best_attempt[1].diagnostics if best_attempt else "No candidates generated."
