@@ -9,6 +9,12 @@ import { refuteTheorem } from "./refuter";
 import { inspectNextSubgoal, runRepoProve } from "./repo";
 import { startServer } from "./server";
 
+function parseBackend(raw?: string): "hf-job" | "hf-endpoint" | "local" {
+  if (raw === "local") return "local";
+  if (raw === "hf-endpoint") return "hf-endpoint";
+  return "hf-job";
+}
+
 function usage(): never {
   console.error([
     "Usage:",
@@ -16,8 +22,8 @@ function usage(): never {
     "  mycelium refute  <file.lean> --theorem <name> [--json]",
     "  mycelium split   <file.lean> --theorem <name> [--json]",
     "  mycelium next    <file.lean> --theorem <name> [--json]",
-    "  mycelium prove   <file.lean> --theorem <name> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--write] [--out <file>] [--json]",
-    "  mycelium repo    <dir-or-file> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--dry-run] [--write] [--json]",
+    "  mycelium prove   <file.lean> --theorem <name> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint|local] [--flavor h200] [--local-model <id>] [--endpoint-url <url>] [--write] [--out <file>] [--json]",
+    "  mycelium repo    <dir-or-file> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint|local] [--flavor h200] [--local-model <id>] [--endpoint-url <url>] [--dry-run] [--write] [--json]",
     "  mycelium extract <file.rs> [--fn <name>] [--mode nat|bitvec] [--out <file.lean>] [--json]",
     "  mycelium ct      <file.rs> [--fn <name>] [--secret <v1,v2>] [--json]",
     "  mycelium serve   [--port 8420]",
@@ -54,6 +60,7 @@ async function main() {
       flavor: { type: "string", default: "h200" },
       "base-model-id": { type: "string", default: "Qwen/Qwen2.5-Coder-7B-Instruct" },
       "adapter-id": { type: "string", default: "nullxgery/mycelium-lean4-grpo-v3" },
+      "local-model": { type: "string" },
       "endpoint-url": { type: "string" },
       "skip-refute": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
@@ -130,14 +137,14 @@ async function main() {
   }
 
   if (command === "repo") {
-    const backend = values.backend === "hf-endpoint" ? "hf-endpoint" : "hf-job";
+    const backend = parseBackend(values.backend);
     const res = await runRepoProve({
       targetPath,
       budgetRounds: Number(values.budget),
       candidatesPerRound: Number(values.candidates),
       backend,
       baseModelId: values["base-model-id"],
-      adapterId: values["adapter-id"],
+      adapterId: values["local-model"] ?? values["adapter-id"],
       endpointUrl: values["endpoint-url"],
       flavor: values.flavor,
       skipRefute: values["skip-refute"],
@@ -245,13 +252,19 @@ async function main() {
   }
 
   if (command === "prove") {
-    const backend = values.backend === "hf-endpoint" ? "hf-endpoint" : "hf-job";
+    const backend = parseBackend(values.backend);
+    const modelLabel = values["local-model"] ?? values["adapter-id"];
     if (!values.json) {
       console.log("→ planning   target `" + values.theorem + "` in " + basename(targetPath));
-      const targetDesc = backend === "hf-job" ? "hf-job:" + values.flavor : backend;
+      const targetDesc =
+        backend === "hf-job"
+          ? "hf-job:" + values.flavor
+          : backend === "local"
+            ? "local:" + (values["endpoint-url"] ?? process.env.MYCELIUM_LOCAL_URL ?? "http://127.0.0.1:8080/v1")
+            : backend;
       console.log(
         "→ exploring  " + values.candidates + " candidates/round · budget=" + values.budget +
-          " · backend=" + targetDesc + " · model=" + values["adapter-id"],
+          " · backend=" + targetDesc + " · model=" + modelLabel,
       );
     }
 
@@ -263,6 +276,7 @@ async function main() {
       backend,
       baseModelId: values["base-model-id"],
       adapterId: values["adapter-id"],
+      localModel: values["local-model"],
       endpointUrl: values["endpoint-url"],
       flavor: values.flavor,
       skipRefute: values["skip-refute"],

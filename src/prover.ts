@@ -17,9 +17,10 @@ export interface ProveOptions {
   theoremName: string;
   budgetRounds?: number;
   candidatesPerRound?: number;
-  backend?: "hf-job" | "hf-endpoint";
+  backend?: "hf-job" | "hf-endpoint" | "local";
   baseModelId?: string;
   adapterId?: string;
+  localModel?: string;
   endpointUrl?: string;
   flavor?: string;
   skipRefute?: boolean;
@@ -164,14 +165,16 @@ async function generateEndpointCandidates(
   messages: Array<{ role: string; content: string }>,
   numCandidates: number,
   maxTokens = 448,
+  isLocal = false,
 ): Promise<string[]> {
-  const token = process.env.HF_TOKEN;
-  const baseUrl = endpointUrl.replace(/\/$/, "");
+  const token = isLocal ? process.env.MYCELIUM_LOCAL_API_KEY : process.env.HF_TOKEN;
+  const cleanRoot = endpointUrl.replace(/\/$/, "").replace(/\/v1$/, "");
+  const completionsUrl = `${cleanRoot}/v1/chat/completions`;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const tasks = Array.from({ length: numCandidates }, (_, idx) =>
-    fetch(`${baseUrl}/v1/chat/completions`, {
+    fetch(completionsUrl, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -181,11 +184,21 @@ async function generateEndpointCandidates(
         temperature: idx === 0 ? 0.0 : 0.65,
         top_p: 0.95,
       }),
-    }).then(async (res) => {
-      if (!res.ok) throw new Error(`Endpoint HTTP ${res.status}: ${await res.text()}`);
-      const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      return json.choices?.[0]?.message?.content ?? "";
-    }),
+    })
+      .catch((err) => {
+        if (isLocal) {
+          throw new Error(
+            `Local inference server unreachable at ${completionsUrl} (${(err as Error).message}). ` +
+              "Start mlx_lm.server, llama-server, or ollama first.",
+          );
+        }
+        throw err;
+      })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Endpoint HTTP ${res.status}: ${await res.text()}`);
+        const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        return json.choices?.[0]?.message?.content ?? "";
+      }),
   );
 
   return Promise.all(tasks);
@@ -602,15 +615,22 @@ async function runProveHfJob(
 
 export async function runProve(rawOpts: ProveOptions): Promise<ProveOutcome> {
   const t0 = Date.now();
+  const backend = rawOpts.backend ?? "hf-job";
+  const isLocal = backend === "local";
+  const defaultUrl = isLocal
+    ? (process.env.MYCELIUM_LOCAL_URL ?? process.env.MYCELIUM_ENDPOINT_URL ?? "http://127.0.0.1:8080/v1")
+    : process.env.MYCELIUM_ENDPOINT_URL;
+
   const opts = {
     sourceCode: rawOpts.sourceCode,
     theoremName: rawOpts.theoremName,
     budgetRounds: rawOpts.budgetRounds ?? 3,
     candidatesPerRound: rawOpts.candidatesPerRound ?? 4,
-    backend: rawOpts.backend ?? "hf-job",
+    backend,
     baseModelId: rawOpts.baseModelId ?? "Qwen/Qwen2.5-Coder-7B-Instruct",
     adapterId: rawOpts.adapterId ?? "nullxgery/mycelium-lean4-grpo-v3",
-    endpointUrl: rawOpts.endpointUrl ?? process.env.MYCELIUM_ENDPOINT_URL,
+    localModel: rawOpts.localModel ?? process.env.MYCELIUM_LOCAL_MODEL ?? (rawOpts.adapterId ?? "nullxgery/mycelium-lean4-grpo-v3"),
+    endpointUrl: rawOpts.endpointUrl ?? defaultUrl,
     flavor: rawOpts.flavor ?? "h200",
     skipRefute: rawOpts.skipRefute ?? false,
     streamLogs: rawOpts.streamLogs ?? true,
@@ -678,7 +698,7 @@ export async function runProve(rawOpts: ProveOptions): Promise<ProveOutcome> {
         const sigBody = sig.replace(/^private theorem\s+/, "").trim();
         const subReplies = await generateEndpointCandidates(
           opts.endpointUrl,
-          opts.adapterId,
+          isLocal ? opts.localModel : opts.adapterId,
           [
             {
               role: "user",
@@ -690,6 +710,8 @@ export async function runProve(rawOpts: ProveOptions): Promise<ProveOutcome> {
             },
           ],
           opts.candidatesPerRound,
+          448,
+          isLocal,
         );
 
         for (const rawSub of subReplies) {
@@ -761,9 +783,11 @@ export async function runProve(rawOpts: ProveOptions): Promise<ProveOutcome> {
 
     const replies = await generateEndpointCandidates(
       opts.endpointUrl,
-      opts.adapterId,
+      isLocal ? opts.localModel : opts.adapterId,
       messages,
       opts.candidatesPerRound,
+      448,
+      isLocal,
     );
 
     for (const rawReply of replies) {
