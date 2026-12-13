@@ -1,4 +1,5 @@
 import { ensureLeanBinary, parseTheoremTarget, verifyLeanCandidate } from "./checker";
+import { analyzeConstantTime, extractRustToLean } from "./extract";
 import { liftOpenGoalToLemma, runProve } from "./prover";
 import { refuteTheorem } from "./refuter";
 import { inspectNextSubgoal, runRepoProve } from "./repo";
@@ -20,6 +21,28 @@ export function startServer(port = 8420) {
         const body = (await req.json()) as Record<string, unknown>;
         const code = String(body.code ?? "");
         const theorem = String(body.theorem ?? "");
+
+        if (url.pathname === "/extract") {
+          const mode = body.mode === "bitvec" ? "bitvec" : "nat";
+          const res = await extractRustToLean(code, {
+            fnFilter: body.fn ? String(body.fn) : undefined,
+            mode,
+            verifyTypecheck: body.verifyTypecheck !== false,
+          });
+          return Response.json(res, { status: res.typechecked ? 200 : 422 });
+        }
+
+        if (url.pathname === "/ct") {
+          const secretVars = Array.isArray(body.secrets)
+            ? body.secrets.map((s) => String(s))
+            : undefined;
+          const res = analyzeConstantTime(code, {
+            fnFilter: body.fn ? String(body.fn) : undefined,
+            secretVars,
+          });
+          return Response.json(res, { status: res.ok ? 200 : 422 });
+        }
+
         const leanBin = await ensureLeanBinary();
 
         if (url.pathname === "/check") {

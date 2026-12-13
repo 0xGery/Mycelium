@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { ensureLeanBinary, parseTheoremTarget, verifyLeanCandidate } from "./checker";
+import { analyzeConstantTime, extractRustToLean } from "./extract";
 import { liftOpenGoalToLemma, runProve } from "./prover";
 import { refuteTheorem } from "./refuter";
 import { inspectNextSubgoal, runRepoProve } from "./repo";
@@ -11,13 +12,15 @@ import { startServer } from "./server";
 function usage(): never {
   console.error([
     "Usage:",
-    "  mycelium check  <file.lean> --theorem <name> [--json]",
-    "  mycelium refute <file.lean> --theorem <name> [--json]",
-    "  mycelium split  <file.lean> --theorem <name> [--json]",
-    "  mycelium next   <file.lean> --theorem <name> [--json]",
-    "  mycelium prove  <file.lean> --theorem <name> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--write] [--out <file>] [--json]",
-    "  mycelium repo   <dir-or-file> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--dry-run] [--write] [--json]",
-    "  mycelium serve  [--port 8420]",
+    "  mycelium check   <file.lean> --theorem <name> [--json]",
+    "  mycelium refute  <file.lean> --theorem <name> [--json]",
+    "  mycelium split   <file.lean> --theorem <name> [--json]",
+    "  mycelium next    <file.lean> --theorem <name> [--json]",
+    "  mycelium prove   <file.lean> --theorem <name> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--write] [--out <file>] [--json]",
+    "  mycelium repo    <dir-or-file> [--budget 3] [--candidates 4] [--backend hf-job|hf-endpoint] [--flavor h200] [--adapter-id ...] [--dry-run] [--write] [--json]",
+    "  mycelium extract <file.rs> [--fn <name>] [--mode nat|bitvec] [--out <file.lean>] [--json]",
+    "  mycelium ct      <file.rs> [--fn <name>] [--secret <v1,v2>] [--json]",
+    "  mycelium serve   [--port 8420]",
   ].join("\n"));
   process.exit(1);
 }
@@ -42,6 +45,9 @@ async function main() {
     allowPositionals: true,
     options: {
       theorem: { type: "string" },
+      fn: { type: "string" },
+      secret: { type: "string" },
+      mode: { type: "string", default: "nat" },
       budget: { type: "string", default: "3" },
       candidates: { type: "string", default: "4" },
       backend: { type: "string", default: "hf-job" },
@@ -59,6 +65,69 @@ async function main() {
 
   const targetPath = positionals[0];
   if (!targetPath) usage();
+
+  if (command === "extract") {
+    const rustSrc = await readFile(targetPath, "utf8");
+    const mode = values.mode === "bitvec" ? "bitvec" : "nat";
+    const res = await extractRustToLean(rustSrc, {
+      fnFilter: values.fn,
+      mode,
+      verifyTypecheck: true,
+    });
+
+    if (values.out) {
+      await writeFile(values.out, res.leanCode, "utf8");
+    }
+
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        "→ extract    " + basename(targetPath) + "  (" + res.structsCount + " struct(s), " +
+          res.functionsCount + " fn(s), mode=" + res.mode +
+          ", lean4=" + (res.typechecked ? "ok" : "error") + ")",
+      );
+      if (values.out) {
+        console.log("→ wrote      Lean 4 spec to " + values.out);
+      } else {
+        console.log("\n" + res.leanCode.trimEnd());
+      }
+      if (!res.typechecked && res.diagnostics) {
+        console.error("\nLean 4 diagnostics:\n" + res.diagnostics);
+      }
+    }
+    process.exit(res.typechecked ? 0 : 1);
+  }
+
+  if (command === "ct") {
+    const rustSrc = await readFile(targetPath, "utf8");
+    const secretVars = values.secret
+      ? values.secret.split(",").map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const res = analyzeConstantTime(rustSrc, {
+      fnFilter: values.fn,
+      secretVars,
+    });
+
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      for (const rep of res.reports) {
+        if (rep.ok) {
+          const secLabel = rep.secrets.length > 0 ? rep.secrets.join(", ") : "none";
+          console.log("✓ Constant-Time  " + rep.name + "  (secrets: " + secLabel + " · 0 violations)");
+        } else {
+          console.log("✗ CT Violation   " + rep.name + "  (" + rep.violations.length + " issue(s))");
+          for (const v of rep.violations) {
+            console.log("  [" + v.rule + "] line " + v.line + ": " + v.message);
+            console.log("         code: " + v.snippet);
+            console.log("         fix : " + v.remediation);
+          }
+        }
+      }
+    }
+    process.exit(res.ok ? 0 : 2);
+  }
 
   if (command === "repo") {
     const backend = values.backend === "hf-endpoint" ? "hf-endpoint" : "hf-job";
