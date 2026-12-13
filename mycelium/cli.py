@@ -74,6 +74,8 @@ def cmd_prove(args: argparse.Namespace) -> int:
     elif args.json:
         print(json.dumps(asdict(outcome), indent=2))
     elif outcome.outcome == "Proved":
+        if outcome.helper_lemmas:
+            print(f"→ decomposed {len(outcome.helper_lemmas)} verified helper lemma(s)")
         print("→ checking   lean 4.14.0 · 0 sorry · 0 axioms · 0 native_decide")
         print(f"✓ Proved     {outcome.theorem}  ({outcome.elapsed_s:.2f}s, {outcome.candidates_checked} checked)")
         if outcome.verified_code:
@@ -90,6 +92,8 @@ def cmd_prove(args: argparse.Namespace) -> int:
         print(f"  counterexample: {outcome.counterexample}")
     else:
         print(f"? Stuck      {outcome.theorem}  ({outcome.elapsed_s:.2f}s, {outcome.candidates_checked} checked)")
+        if outcome.helper_lemmas:
+            print(f"  verified helper lemmas: {len(outcome.helper_lemmas)}")
         if outcome.open_goals:
             print("  open subgoals:")
             for g in outcome.open_goals:

@@ -3,7 +3,6 @@ __pycache__/
 .venv/
 .uv/
 .DS_Store
-*.lean
 *.olean
 tmp/
 outputs/

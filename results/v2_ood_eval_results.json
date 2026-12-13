@@ -1,0 +1,622 @@
+{
+  "benchmark": "mycelium-lean4-ood-24",
+  "verifier": "leanprover/lean4:v4.14.0",
+  "max_rounds": 3,
+  "arms": {
+    "base": {
+      "summary": {
+        "arm": "Arm 0: Base (Qwen/Qwen2.5-Coder-7B-Instruct)",
+        "total": 24,
+        "pass_at_1_count": 0,
+        "pass_at_1_pct": 0.0,
+        "repair_at_3_count": 2,
+        "repair_at_3_pct": 8.33,
+        "repair_gain_pct": 8.33
+      },
+      "records": [
+        {
+          "id": "ood-01",
+          "category": "tree_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpx2czh6s5.lean:19:35: error: type mismatch\n  mirrorTree_involutive m1\nhas type\n  mirrorTree (mirrorTree m1) = m1 : Prop\nbut is expected to have type\n  mirrorTree m1 = l : Prop\n/tmp/tmpx2czh6s5.lean:20:35: error: type mismatch\n  mirrorTree_involutive m2\nhas type\n  mirrorTree (mirrorTree m2) = m2 : Prop\nbut is expected to have type\n  mirrorTree m2 = r : Prop\n/tmp/tmpx2czh6s5.lean:21:4: error: type mismatch\n  this\nhas type\n  mirrorTree m1 = l : Prop\nbut is expected to have type\n  mirrorTree (mirrorTree (l.node v r)) = l.node v r : Prop\n/tmp/tmpx2czh6s5.lean:22:4: error: unexpected token 's",
+          "final_code": "inductive BinTree (\u03b1 : Type)\n  | leaf\n  | node (l : BinTree \u03b1) (v : \u03b1) (r : BinTree \u03b1)\n\ndef nodeCount {\u03b1 : Type} : BinTree \u03b1 \u2192 Nat\n  | .leaf => 0\n  | .node l _ r => 1 + nodeCount l + nodeCount r\n\ndef mirrorTree {\u03b1 : Type} : BinTree \u03b1 \u2192 BinTree \u03b1\n  | .leaf => .leaf\n  | .node l v r => .node (mirrorTree r) v (mirrorTree l)\n\ntheorem mirrorTree_involutive {\u03b1 : Type} (t : BinTree \u03b1) : mirrorTree (mirrorTree t) = t :=\n  match t with\n  | .leaf => rfl\n  | .node l v r =>\n    let m1 := mirrorTree r\n    let m2 := mirrorTree l\n    have h1 : mirrorTree m1 = l := mirrorTree_involutive m1\n    have h2 : mirrorTree m2 = r := mirrorTree_involutive m2\n    show mirrorTree m1 = l from h1\n    show mirrorTree m2 = r from h2"
+        },
+        {
+          "id": "ood-02",
+          "category": "tree_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpgyhuhcu1.lean:17:71: error: simp_all made no progress\n/tmp/tmpgyhuhcu1.lean:18:71: error: simp_all made no progress\n/tmp/tmpgyhuhcu1.lean:19:11: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  nodeCount (mirrorTree r)\n\u03b1 : Type\nt l : BinTree \u03b1\nv : \u03b1\nr : BinTree \u03b1\nhl : nodeCount (mirrorTree r) = nodeCount r := BinTree.rec sorry (fun l v r l_ih r_ih => sorry l v r l_ih r_ih) r\nhr : nodeCount (mirrorTree l) = nodeCount l := BinTree.rec sorry (fun l v r l_ih r_ih => sorry l v r l_ih r_ih) l\n\u22a2 nodeCount (mirrorTree (l.node v r)) = nodeCount (l.",
+          "final_code": "inductive BinTree (\u03b1 : Type)\n  | leaf\n  | node (l : BinTree \u03b1) (v : \u03b1) (r : BinTree \u03b1)\n\ndef nodeCount {\u03b1 : Type} : BinTree \u03b1 \u2192 Nat\n  | .leaf => 0\n  | .node l _ r => 1 + nodeCount l + nodeCount r\n\ndef mirrorTree {\u03b1 : Type} : BinTree \u03b1 \u2192 BinTree \u03b1\n  | .leaf => .leaf\n  | .node l v r => .node (mirrorTree r) v (mirrorTree l)\n\ntheorem nodeCount_mirror {\u03b1 : Type} (t : BinTree \u03b1) : nodeCount (mirrorTree t) = nodeCount t :=\n  match t with\n  | .leaf => by simp [nodeCount]\n  | .node l v r =>\n    let hl : nodeCount (mirrorTree r) = nodeCount r := by induction r; simp_all\n    let hr : nodeCount (mirrorTree l) = nodeCount l := by induction l; simp_all\n    by rw [hl, hr]; simp [nodeCount]"
+        },
+        {
+          "id": "ood-03",
+          "category": "expr_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmprit78m3u.lean:20:11: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  evalArith (simplifyZero a)\ne a b : ArithExpr\nh1 : evalArith (simplifyZero a) = evalArith a := evalArith_simplifyZero a\nh2 : evalArith (simplifyZero b) = evalArith b := evalArith_simplifyZero b\n\u22a2 evalArith (simplifyZero (a.add b)) = evalArith (a.add b)",
+          "final_code": "inductive ArithExpr\n  | lit (n : Nat)\n  | add (a b : ArithExpr)\n\ndef evalArith : ArithExpr \u2192 Nat\n  | .lit n => n\n  | .add a b => evalArith a + evalArith b\n\ndef simplifyZero : ArithExpr \u2192 ArithExpr\n  | .lit n => .lit n\n  | .add a (.lit 0) => simplifyZero a\n  | .add a b => .add (simplifyZero a) (simplifyZero b)\n\ntheorem evalArith_simplifyZero (e : ArithExpr) : evalArith (simplifyZero e) = evalArith e :=\n  match e with\n  | .lit n => by simp [evalArith, simplifyZero]\n  | .add a b =>\n    let h1 : evalArith (simplifyZero a) = evalArith a := evalArith_simplifyZero a\n    let h2 : evalArith (simplifyZero b) = evalArith b := evalArith_simplifyZero b\n    by rw [h1, h2]; simp [evalArith, simplifyZero]"
+        },
+        {
+          "id": "ood-04",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpe6ou82av.lean:12:5: error: unexpected token '['; expected '_' or identifier\n/tmp/tmpe6ou82av.lean:1:0: error: unsolved goals\ncase nil\n\u03b1 : Type u_1\nn : Nat\n\u22a2 aux [] [] = List.take n []\n/tmp/tmpe6ou82av.lean:1:0: error: unsolved goals\ncase cons\n\u03b1 : Type u_1\nn : Nat\nhead\u271d : \u03b1\ntail\u271d : List \u03b1\ntail_ih\u271d : aux [] tail\u271d = List.take n tail\u271d\n\u22a2 aux [] (head\u271d :: tail\u271d) = List.take n (head\u271d :: tail\u271d)",
+          "final_code": "theorem take_add_drop_eq (n : Nat) (xs : List \u03b1) : xs.take n ++ xs.drop n = xs :=\n  let rec aux (acc : List \u03b1) (l : List \u03b1) : List \u03b1 :=\n    match l with\n    | [] => acc\n    | x :: xs' =>\n      if n > 0 then\n        aux (acc ++ [x]) xs'\n      else\n        acc ++ xs'\n  have h1 : aux [] xs = xs.take n := by\n    induction xs with\n    | [] => simp\n    | cons x xs' ih =>\n      simp [aux, ih]\n  have h2 : aux (xs.take n) xs.drop n = xs.drop n := by\n    induction xs with\n    | [] => simp\n    | cons x xs' ih =>\n      simp [aux, ih]\n  show xs.take n ++ xs.drop n = xs\n  rw [h1, h2]"
+        },
+        {
+          "id": "ood-05",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp7dwxxt3r.lean:8:4: error: invalid 'calc' step, right-hand side is\n  aux xs [] : List \u03b2\nbut is expected to be\n  List.map f xs.reverse : List \u03b2\n/tmp/tmp7dwxxt3r.lean:5:58: error: invalid argument, variable is not a proposition or let-declaration\n/tmp/tmp7dwxxt3r.lean:5:58: error: simp made no progress\n/tmp/tmp7dwxxt3r.lean:6:101: error: invalid argument, variable is not a proposition or let-declaration\n/tmp/tmp7dwxxt3r.lean:6:101: error: simp made no progress\n/tmp/tmp7dwxxt3r.lean:8:45: error: unknown identifier 'map_reverse'\n/tmp/tmp7dwxxt3r.lean:8:45: error: tactic 'rewrite' failed, eq",
+          "final_code": "theorem reverse_map_comm (f : \u03b1 \u2192 \u03b2) (xs : List \u03b1) : (xs.map f).reverse = xs.reverse.map f :=\n  let rec aux : List \u03b1 \u2192 List \u03b2 \u2192 List \u03b2\n    | [], ys => ys\n    | x::xs, ys => aux xs ys ++ [f x]\n  have h1 : \u2200 (ys : List \u03b2), aux [] ys = ys := by intros; simp [aux]\n  have h2 : \u2200 (x : \u03b1) (xs : List \u03b1) (ys : List \u03b2), aux (x::xs) ys = aux xs ys ++ [f x] := by intros; simp [aux]\n  calc\n    (xs.map f).reverse = aux xs [] := by rw [map_reverse]\n    ... = aux [] (xs.map f) := by rw [h2]; simp [map]\n    ... = (xs.map f).reverse ++ [] := by rw [h1]; simp [nil_append]\n    ... = xs.reverse.map f := by rw [reverse_map]"
+        },
+        {
+          "id": "ood-06",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp4odo9swq.lean:8:6: error: unknown identifier 'simp'\n/tmp/tmp4odo9swq.lean:10:6: error: unknown identifier 'simp'\n/tmp/tmp4odo9swq.lean:7:4: error: tactic 'induction' failed, major premise type is not an inductive type \n  ?m.583\ncase cons\n\u03b1 : Type u_1\np : \u03b1 \u2192 Bool\nys : List \u03b1\nx : \u03b1\nxs' : List \u03b1\ntail_ih\u271d : List.filter p (xs' ++ ys) = List.filter p xs' ++ List.filter p ys\nx\u271d : ?m.583\n\u22a2 (if p x = true then x :: List.filter p (xs' ++ ys) else List.filter p (xs' ++ ys)) =\n    List.filter p (x :: xs') ++ List.filter p ys",
+          "final_code": "theorem filter_append_comm (p : \u03b1 \u2192 Bool) (xs ys : List \u03b1) : (xs ++ ys).filter p = xs.filter p ++ ys.filter p := by\n  induction xs with\n  | nil => simp\n  | cons x xs' =>\n    simp [List.append]\n    rw [List.filter_cons]\n    cases p x\n    - simp\n      rw [filter_append_comm]\n    - simp"
+        },
+        {
+          "id": "ood-07",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpsggs9t21.lean:13:17: error: unknown tactic\n/tmp/tmpsggs9t21.lean:11:32: error: invalid argument, variable is not a proposition or let-declaration\n/tmp/tmpsggs9t21.lean:10:45: error: unsolved goals\ncase nil.nil\n\u03b1 : Type u_1\n\u03b2 : Type u_2\nacc : Nat\nsnd\u271d : List (\u03b1 \u00d7 \u03b2)\n\u22a2 acc = 0\n\ncase nil.cons\n\u03b1 : Type u_1\n\u03b2 : Type u_2\nacc : Nat\nsnd\u271d : List (\u03b1 \u00d7 \u03b2)\nhead\u271d : \u03b2\ntail\u271d : List \u03b2\ntail_ih\u271d : acc = ([].zip tail\u271d).length\n\u22a2 acc = ([].zip (head\u271d :: tail\u271d)).length\n\ncase cons\n\u03b1 : Type u_1\n\u03b2 : Type u_2\nys : List \u03b2\nacc : Nat\nsnd\u271d : List (\u03b1 \u00d7 \u03b2)\nhead\u271d : \u03b1\ntail\u271d : List \u03b1\ntail_ih\u271d : acc = (tail\u271d.zip ys).leng",
+          "final_code": "theorem zip_length_eq_min (xs : List \u03b1) (ys : List \u03b2) : (List.zip xs ys).length = min xs.length ys.length :=\n  let rec aux (acc : Nat) (xss : List \u03b1) (yss : List \u03b2) : Nat \u00d7 List (\u03b1 \u00d7 \u03b2) :=\n    match xss, yss with\n    | [], _ => (acc, [])\n    | _, [] => (acc, [])\n    | x::xs', y::ys' =>\n      let (acc', zipped_pair :: zipped_pairs) := aux (acc + 1) xs' ys';\n      (acc', (x, y) :: zipped_pairs)\n  let (acc, _) := aux 0 xs ys;\n  have h1 : acc = (List.zip xs ys).length := by\n    induction xs; induction ys; simp [aux]\n  have h2 : acc = min xs.length ys.length := by\n    unfold min; split_ifs; simp [h1]\n  h2"
+        },
+        {
+          "id": "ood-08",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp5oy8folu.lean:13:8: error: unexpected end of input; expected 'by' or 'from'\n/tmp/tmp5oy8folu.lean:10:4: error: unsolved goals\nxs ys : List Nat\nx : Nat\nxs' : List Nat\nh : prodList (xs' ++ ys) = prodList xs' * prodList ys\n\u22a2 prodList (x :: xs' ++ ys) = prodList (x :: xs') * sorry",
+          "final_code": "def prodList : List Nat \u2192 Nat\n  | [] => 1\n  | x :: xs => x * prodList xs\n\ntheorem prodList_append (xs ys : List Nat) : prodList (xs ++ ys) = prodList xs * prodList ys :=\n  match xs with\n  | [] => simp\n  | x :: xs' =>\n    have h : prodList (xs' ++ ys) = prodList xs' * prodList ys := prodList_append xs' ys\n    show prodList (x :: xs' ++ ys) = prodList (x :: xs') * prodList ys\n    rw [prodList]\n    rw [h]\n    ring"
+        },
+        {
+          "id": "ood-09",
+          "category": "bitvec_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpzox9bqxc.lean:1:0: error: unexpected token '`'; expected command\n/tmp/tmpzox9bqxc.lean:3:9: error: unknown identifier 'bv64_xor'",
+          "final_code": "```lean4\ntheorem bv64_xor_cancel_right (x y : BitVec 64) : (x ^^^ y) ^^^ y = x := by\n  unfold bv64_xor\n  simp [bv64_not]\n  repeat' (rw [or_comm, or_assoc])\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]\n  simp [bv64_not]\n  rw [and_self]\n  simp [bv64_not]\n  rw [or_self]"
+        },
+        {
+          "id": "ood-10",
+          "category": "bitvec_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp32brue54.lean:2:6: error: unknown identifier 'not_not'\n/tmp/tmp32brue54.lean:2:6: error: tactic 'rewrite' failed, equality or iff proof expected\n  ?m.33\nx : BitVec 32\n\u22a2 ~~~~~~x = x",
+          "final_code": "theorem bv32_not_not (x : BitVec 32) : ~~~(~~~x) = x := by\n  rw [not_not]\n  simp"
+        },
+        {
+          "id": "ood-11",
+          "category": "bitvec_ood",
+          "solved_round": 3,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "import Init.Data.BitVec\n\ntheorem bv256_and_assoc (x y z : BitVec 256) : (x &&& y) &&& z = x &&& (y &&& z) := by\n  rw [BitVec.and_assoc]"
+        },
+        {
+          "id": "ood-12",
+          "category": "bitvec_ood",
+          "solved_round": 2,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem bv64_or_assoc (x y z : BitVec 64) : (x ||| y) ||| z = x ||| (y ||| z) := by\n  rw [BitVec.or_assoc]"
+        },
+        {
+          "id": "ood-13",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpz52cizu5.lean:9:29: error: unknown tactic",
+          "final_code": "structure VaultLedger where\n  liquid : Nat\n  staked : Nat\n\ndef stakeFunds (v : VaultLedger) (amt : Nat) : VaultLedger :=\n  if amt \u2264 v.liquid then { liquid := v.liquid - amt, staked := v.staked + amt } else v\n\ntheorem stakeFunds_total_preserved (v : VaultLedger) (amt : Nat) : (stakeFunds v amt).liquid + (stakeFunds v amt).staked = v.liquid + v.staked := by\n  cases amt \u2264 v.liquid with hle | hnotle\n  -- Case 1: amt \u2264 v.liquid\n  have h1 : (stakeFunds v amt).liquid = v.liquid - amt := by simp [stakeFunds]\n  have h2 : (stakeFunds v amt).staked = v.staked + amt := by simp [stakeFunds]\n  calc\n    (stakeFunds v amt).liquid + (stakeFunds v amt).staked = (v.liquid - amt) + (v.staked + amt) := by rw [h1, h2]\n    _ = v.liquid + v.staked := by ring\n  -- Case 2: amt > v.liquid\n  have h3 : (stakeFunds v amt).liquid = v.liquid := by simp [stakeFunds]\n  have h4 : (stakeFunds v amt).staked = v.staked := by simp [stakeFunds]\n  calc\n    (stakeFunds v amt).liquid + (stakeFunds v amt).staked = v.liquid + v.staked := by rw [h3, h4]"
+        },
+        {
+          "id": "ood-14",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpay2fcv97.lean:9:3: error: unknown tactic\n/tmp/tmpay2fcv97.lean:8:112: error: unsolved goals\ng : ReplayGuard\nseq : Nat\n\u22a2 g.highWater \u2264 (observeSeq g seq).highWater",
+          "final_code": "structure ReplayGuard where\n  highWater : Nat\n  acceptedCount : Nat\n\ndef observeSeq (g : ReplayGuard) (seq : Nat) : ReplayGuard :=\n  if g.highWater < seq then { highWater := seq, acceptedCount := g.acceptedCount + 1 } else g\n\ntheorem observeSeq_highWater_mono (g : ReplayGuard) (seq : Nat) : g.highWater \u2264 (observeSeq g seq).highWater := by\n  split_ifs with hlt\n  - apply le_trans hlt\n    apply le_of_eq\n    rw [observeSeq]\n  - apply le_of_eq\n    rw [observeSeq]"
+        },
+        {
+          "id": "ood-15",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpn9480v51.lean:11:8: error: unexpected token '['; expected '=>'",
+          "final_code": "structure QuorumBox where\n  signers : Nat\n  approvals : Nat\n\ndef addApproval (q : QuorumBox) : QuorumBox :=\n  if q.approvals < q.signers then { q with approvals := q.approvals + 1 } else q\n\ntheorem addApproval_bounded (q : QuorumBox) (h : q.approvals \u2264 q.signers) : (addApproval q).approvals \u2264 (addApproval q).signers := by\n  cases h\n  case le\n    simp [addApproval]\n    split_ifs\n    case isTrue\n      linarith\n    case isFalse\n      simp [addApproval]\n      linarith"
+        },
+        {
+          "id": "ood-16",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpykj1_ddv.lean:8:31: error: unexpected token ','; expected '|'\n/tmp/tmpykj1_ddv.lean:8:12: error: unknown identifier 'r'\n/tmp/tmpykj1_ddv.lean:8:18: error: unknown identifier 'r'\n/tmp/tmpykj1_ddv.lean:8:2: error: missing cases:\n/tmp/tmpykj1_ddv.lean:6:111: error: unsolved goals\ntotal a b : Nat\nh1 : sorry + sorry \u2264 total\n\u22a2 let r :=\n    let x := min total a;\n    let y := min (total - x) b;\n    (x, y, total - x - y);\n  r.fst + r.snd.fst + r.snd.snd = total",
+          "final_code": "def splitThreeWay (total a b : Nat) : Nat \u00d7 Nat \u00d7 Nat :=\n  let x := min total a\n  let y := min (total - x) b\n  (x, y, total - x - y)\n\ntheorem splitThreeWay_sum (total a b : Nat) : let r := splitThreeWay total a b; r.1 + r.2.1 + r.2.2 = total := by\n  unfold splitThreeWay\n  have h1 : r.1 + r.2.1 \u2264 total, from add_le_add_left (min_le_total _ _) _\n  have h2 : r.2.2 \u2264 total, from le_of_sub_nonneg (le_total _ _)\n  rw [add_assoc]\n  rw [\u2190 add_right_cancel h1]\n  rw [\u2190 add_right_cancel h2]\n  simp"
+        },
+        {
+          "id": "ood-17",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpk3rvn0cj.lean:19:8: error: invalid dotted identifier notation, expected type is not of the form (... \u2192 C ...) where C is a constant\n  ?m.361\n/tmp/tmpk3rvn0cj.lean:20:4: error: invalid dotted identifier notation, expected type is not of the form (... \u2192 C ...) where C is a constant\n  ?m.361",
+          "final_code": "import Init.Data.Bool\nimport Init.Data.Option\nimport Init.Data.String\nimport Init.System.IO\nimport Init.Util\n\ninductive ProposalStatus\n  | draft\n  | active\n  | executed\n  | vetoed\n  deriving DecidableEq\n\ndef vetoProposal : ProposalStatus \u2192 ProposalStatus\n  | .executed => .executed\n  | _ => .vetoed\n\ntheorem vetoProposal_executed_immutable : vetoProposal .executed = .executed :=\n  match .executed with\n  | .draft => Eq.refl\n  | .active => Eq.refl\n  | .executed => Eq.refl\n  | .vetoed => Eq.refl"
+        },
+        {
+          "id": "ood-18",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpfziwawad.lean:6:60: error: unexpected token ','; expected '|'\n/tmp/tmpfziwawad.lean:6:2: error: missing cases:\n/tmp/tmpfziwawad.lean:4:114: error: unsolved goals\ncursor winLen totalLen : Nat\nh1 : totalLen - cursor \u2264 winLen + (totalLen - cursor)\n\u22a2 min winLen (totalLen - cursor) \u2264 winLen",
+          "final_code": "def boundedWindow (cursor winLen totalLen : Nat) : Nat :=\n  min winLen (totalLen - cursor)\n\ntheorem boundedWindow_le_winLen (cursor winLen totalLen : Nat) : boundedWindow cursor winLen totalLen \u2264 winLen := by\n  unfold boundedWindow\n  have h1 : totalLen - cursor \u2264 winLen + (totalLen - cursor), from le_add_right _ _\n  have h2 : min winLen (totalLen - cursor) \u2264 winLen, from min_le_left h1\n  exact h2"
+        },
+        {
+          "id": "ood-19",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpyrmj90if.lean:3:9: error: unknown identifier 'mod'",
+          "final_code": "theorem mod_idemp_256 (x : Nat) : (x % 256) % 256 = x % 256 :=\nby\n  unfold mod\n  simp"
+        },
+        {
+          "id": "ood-20",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpp2sw8kcb.lean:2:37: error: unknown tactic\n/tmp/tmpp2sw8kcb.lean:2:33: error: unsolved goals\na : Nat\n\u22a2 a + 64 - a = 64\n/tmp/tmpp2sw8kcb.lean:1:64: error: unsolved goals\na : Nat\nh1 : a + 64 - a = 64\n\u22a2 (a + 64) % 64 = a % 64",
+          "final_code": "theorem add_mod_cancel_64 (a : Nat) : (a + 64) % 64 = a % 64 := by\n  have h1 : (a + 64) - a = 64 := by ring\n  have h2 : 64 % 64 = 0 := by norm_num\n  rw [h1, h2, mod_eq_of_mul_divides]\n  exact mul_divides_self_left 64"
+        },
+        {
+          "id": "ood-21",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpf4x6qpr5.lean:5:36: error: simp made no progress\n/tmp/tmpf4x6qpr5.lean:6:10: error: unknown identifier 'add_mul_one_right'\n/tmp/tmpf4x6qpr5.lean:6:8: error: tactic 'rewrite' failed, equality or iff proof expected\n  ?m.257\ncase succ\nn' : Nat\na\u271d h : 2 * n' = n' + n'\n\u22a2 2 * (n' + 1) = n' + 1 + (n' + 1)",
+          "final_code": "theorem mul_two_eq_add_self (n : Nat) : 2 * n = n + n := by\n  induction n with\n  | zero => simp\n  | succ n' =>\n    have h : 2 * n' = n' + n' := by simp\n    rw [\u2190 add_mul_one_right n']\n    rw [\u2190 add_assoc]\n    simp [h]"
+        },
+        {
+          "id": "ood-22",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp29_bnawn.lean:2:0: error: unknown identifier 'begin'\n/tmp/tmp29_bnawn.lean:3:10: error: unexpected token 'with'; expected command\n/tmp/tmp29_bnawn.lean:11:0: error: invalid 'end', insufficient scopes",
+          "final_code": "theorem nat_div_le_self (a b : Nat) : a / b \u2264 a :=\nbegin\n  cases b with\n  | zero => simp [Nat.div_zero]\n  | succ b' =>\n    have h1 : a = a + 0 := by ring\n    have h2 : a / b' = a / (b' + 1) := by rw [Nat.div_add_one]\n    have h3 : a / (b' + 1) \u2264 a / b' := by linarith\n    show a / b \u2264 a\n    from le_trans h3 (le_of_eq h1)\nend"
+        },
+        {
+          "id": "ood-23",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpbdihtgft.lean:10:10: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  min a' b'\ncase succ.succ\na' b' : Nat\nh : min a' b' = min b' a'\n\u22a2 min (a' + 1) (b' + 1) = min (b' + 1) (a' + 1)",
+          "final_code": "theorem nat_min_comm (a b : Nat) : min a b = min b a :=\nby\n  cases a with\n  | zero => simp [min]\n  | succ a' =>\n    cases b with\n    | zero => simp [min]\n    | succ b' =>\n      have h : min a' b' = min b' a' := nat_min_comm a' b'\n      rw [h]"
+        },
+        {
+          "id": "ood-24",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpi72wxsfa.lean:2:0: error: unknown identifier 'induction'\n/tmp/tmpi72wxsfa.lean:2:12: error: unexpected token 'with'; expected command",
+          "final_code": "theorem nat_max_comm (a b : Nat) : max a b = max b a :=\ninduction a with\n| zero => induction b with\n  | zero => simp\n  | succ b' => simp [max]\n| succ a' => induction b with\n  | zero => simp [max]\n  | succ b' =>\n    have h : max a' b' = max b' a' := nat_max_comm a' b'\n    simp [h]"
+        }
+      ]
+    },
+    "sft": {
+      "summary": {
+        "arm": "Arm 1: Stage 1 SFT (nullxgery/mycelium-lean4-sft-v2)",
+        "total": 24,
+        "pass_at_1_count": 3,
+        "pass_at_1_pct": 12.5,
+        "repair_at_3_count": 4,
+        "repair_at_3_pct": 16.67,
+        "repair_gain_pct": 4.17
+      },
+      "records": [
+        {
+          "id": "ood-01",
+          "category": "tree_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpapc9am3d.lean:20:20: error: type mismatch\n  rfl\nhas type\n  ?m.1418 = ?m.1418 : Prop\nbut is expected to have type\n  mirrorTree (mirrorTree (mirrorTree (mirrorTree l))) = mirrorTree (mirrorTree l) \u2227\n    mirrorTree (mirrorTree (mirrorTree (mirrorTree r))) = mirrorTree (mirrorTree r) : Prop",
+          "final_code": "inductive BinTree (\u03b1 : Type)\n  | leaf\n  | node (l : BinTree \u03b1) (v : \u03b1) (r : BinTree \u03b1)\n\ndef nodeCount {\u03b1 : Type} : BinTree \u03b1 \u2192 Nat\n  | .leaf => 0\n  | .node l _ r => 1 + nodeCount l + nodeCount r\n\ndef mirrorTree {\u03b1 : Type} : BinTree \u03b1 \u2192 BinTree \u03b1\n  | .leaf => .leaf\n  | .node l v r => .node (mirrorTree r) v (mirrorTree l)\n\ntheorem mirrorTree_involutive {\u03b1 : Type} (t : BinTree \u03b1) : mirrorTree (mirrorTree t) = t := by\n  induction t with\n  | leaf => rfl\n  | node l v r ihl ihr =>\n    simp [mirrorTree]\n    have h\u2081 : mirrorTree (mirrorTree l) = l := ihl\n    have h\u2082 : mirrorTree (mirrorTree r) = r := ihr\n    exact h\u2081 \u25b8 h\u2082 \u25b8 rfl"
+        },
+        {
+          "id": "ood-02",
+          "category": "tree_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpmkqp6bjj.lean:16:25: error: unsolved goals\ncase node\n\u03b1 : Type\nl : BinTree \u03b1\nv : \u03b1\nr : BinTree \u03b1\nih_l : nodeCount (mirrorTree l) = nodeCount l\nih_r : nodeCount (mirrorTree r) = nodeCount r\n\u22a2 1 + nodeCount r + nodeCount l = 1 + nodeCount l + nodeCount r",
+          "final_code": "inductive BinTree (\u03b1 : Type)\n  | leaf\n  | node (l : BinTree \u03b1) (v : \u03b1) (r : BinTree \u03b1)\n\ndef nodeCount {\u03b1 : Type} : BinTree \u03b1 \u2192 Nat\n  | .leaf => 0\n  | .node l _ r => 1 + nodeCount l + nodeCount r\n\ndef mirrorTree {\u03b1 : Type} : BinTree \u03b1 \u2192 BinTree \u03b1\n  | .leaf => .leaf\n  | .node l v r => .node (mirrorTree r) v (mirrorTree l)\n\ntheorem nodeCount_mirror {\u03b1 : Type} (t : BinTree \u03b1) : nodeCount (mirrorTree t) = nodeCount t := by\n  induction t with\n  | leaf => rfl\n  | node l v r ih_l ih_r =>\n    simp [nodeCount, mirrorTree]\n    rw [ih_l, ih_r]\n    -- No need to do anything else; the goal is already solved"
+        },
+        {
+          "id": "ood-03",
+          "category": "expr_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpt4g6j619.lean:15:27: error: unknown identifier 'n'\n/tmp/tmpt4g6j619.lean:16:2: error: expected token",
+          "final_code": "inductive ArithExpr\n  | lit (n : Nat)\n  | add (a b : ArithExpr)\n\ndef evalArith : ArithExpr \u2192 Nat\n  | .lit n => n\n  | .add a b => evalArith a + evalArith b\n\ndef simplifyZero : ArithExpr \u2192 ArithExpr\n  | .lit n => .lit n\n  | .add a (.lit 0) => simplifyZero a\n  | .add a b => .add (simplifyZero a) (simplifyZero b)\n\ntheorem evalArith_simplifyZero (e : ArithExpr) : evalArith (simplifyZero e) = evalArith e := by\n  induction e generalizing n a b\n  \u2022 rfl\n  \u2022 simp [evalArith_add, simplifyZero_add, evalArith_simplifyZero, simplifyZero]"
+        },
+        {
+          "id": "ood-04",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpli5kprpa.lean:5:43: error: unexpected token '++'; expected ')', '_', identifier or term\n/tmp/tmpli5kprpa.lean:3:11: error: tactic 'rfl' failed, the left-hand side\n  List.take n [] ++ List.drop n []\nis not definitionally equal to the right-hand side\n  []\ncase nil\n\u03b1 : Type u_1\nn : Nat\n\u22a2 List.take n [] ++ List.drop n [] = []\n/tmp/tmpli5kprpa.lean:5:26: error: unknown constant 'List.drop_cons'",
+          "final_code": "theorem take_add_drop_eq (n : Nat) (xs : List \u03b1) : xs.take n ++ xs.drop n = xs := by\n  induction xs generalizing n with\n  | nil => rfl\n  | cons x xs ih =>\n    simp [List.take_cons, List.drop_cons, (++), ih]"
+        },
+        {
+          "id": "ood-05",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpbntcyc53.lean:6:4: error: no goals to be solved",
+          "final_code": "theorem reverse_map_comm (f : \u03b1 \u2192 \u03b2) (xs : List \u03b1) : (xs.map f).reverse = xs.reverse.map f := by\n  induction xs generalizing f with\n  | nil => rfl\n  | cons x xs ih =>\n    simp [List.map_cons, List.reverse_cons] at *\n    exact ih"
+        },
+        {
+          "id": "ood-06",
+          "category": "list_induction",
+          "solved_round": 2,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem filter_append_comm (p : \u03b1 \u2192 Bool) (xs ys : List \u03b1) : (xs ++ ys).filter p = xs.filter p ++ ys.filter p := by\n  induction xs with\n  | nil => rfl\n  | cons x xs ih =>\n    simp [List.filter, List.append]\n    <;> cases p x\n    <;> simp [ih]"
+        },
+        {
+          "id": "ood-07",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp3iy65z1w.lean:7:19: error: unexpected token 'generalizing'; expected '=>'\n/tmp/tmp3iy65z1w.lean:4:4: error: type mismatch\n  Nat.min_le_left ?m.105 ?m.106\nhas type\n  min ?m.105 ?m.106 \u2264 ?m.105 : Prop\nbut is expected to have type\n  a \u2264 xs.length \u2227 a \u2264 ys.length : Prop\n/tmp/tmp3iy65z1w.lean:7:2: error: too many variable names provided at alternative 'cons', #4 provided, but #3 expected\n/tmp/tmp3iy65z1w.lean:1:0: error: unsolved goals\ncase cons\n\u03b1 : Type u_1\n\u03b2 : Type u_2\nx : \u03b1\nxs : List \u03b1\nih :\n  \u2200 (ys : List \u03b2),\n    (\u2200 (a : Nat), a \u2264 min xs.length ys.length \u2192 a \u2264 xs.length \u2227 a \u2264 ys.length) ",
+          "final_code": "theorem zip_length_eq_min (xs : List \u03b1) (ys : List \u03b2) : (List.zip xs ys).length = min xs.length ys.length := by\n  have h : \u2200 (a : Nat), a \u2264 min xs.length ys.length \u2192 a \u2264 xs.length \u2227 a \u2264 ys.length := by\n    intro a ha\n    exact Nat.min_le_left _ _\n  induction xs generalizing ys with\n  | nil => simp [List.zip]\n  | cons x xs ih ys generalizing ys <;> split\n    | rfl =>\n      simp [List.zip, h]\n    | h =>\n      simp [List.zip, h]\n      exact Nat.min_le_right _ _"
+        },
+        {
+          "id": "ood-08",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpl_76r3zl.lean:7:8: error: unsolved goals\ncase nil\nys : List Nat\n\u22a2 prodList ys = prodList [] * prodList ys\n/tmp/tmpl_76r3zl.lean:10:8: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  prodList (as ++ ?ys)\ncase cons\na : Nat\nas : List Nat\nih : \u2200 (ys : List Nat), prodList (as ++ ys) = prodList as * prodList ys\nys : List Nat\n\u22a2 prodList (a :: (as ++ ys)) = prodList (a :: as) * prodList ys",
+          "final_code": "def prodList : List Nat \u2192 Nat\n  | [] => 1\n  | x :: xs => x * prodList xs\n\ntheorem prodList_append (xs ys : List Nat) : prodList (xs ++ ys) = prodList xs * prodList ys := by\n  induction xs generalizing ys with\n  | nil => simp [List.append_nil]\n  | cons a as ih =>\n    simp [List.append_cons] at *\n    rw [ih]\n    have h : \u2200 (x : Nat), x * 1 = x := by\n      intro x\n      rfl\n    exact h _ * prodList ys"
+        },
+        {
+          "id": "ood-09",
+          "category": "bitvec_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp_l81vjhh.lean:4:11: error: tactic 'unfold' failed to unfold 'BitVec.xor' at\n  a ^^^ b ^^^ b = a\n/tmp/tmp_l81vjhh.lean:7:2: error: type mismatch\n  h x.toNat y.toNat\nhas type\n  x.toNat ^^^ y.toNat ^^^ y.toNat = x.toNat : Prop\nbut is expected to have type\n  x ^^^ y ^^^ y = x : Prop",
+          "final_code": "theorem bv64_xor_cancel_right (x y : BitVec 64) : (x ^^^ y) ^^^ y = x := by\n  have h : \u2200 (a b : Nat), a ^^^ b ^^^ b = a := by\n    intro a b\n    unfold BitVec.xor\n    rw [BitVec.toNat_xor]\n    simp [Nat.xor_assoc]\n  exact h (x.toNat) (y.toNat)"
+        },
+        {
+          "id": "ood-10",
+          "category": "bitvec_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp5f__cm4z.lean:2:12: error: expected token\n/tmp/tmp5f__cm4z.lean:2:2: error: missing cases:\n/tmp/tmp5f__cm4z.lean:1:56: error: unsolved goals\nx : BitVec 32\nh\u2081 : sorry\n\u22a2 ~~~~~~x = x",
+          "final_code": "theorem bv32_not_not (x : BitVec 32) : ~~~(~~~x) = x := by\n  have h\u2081 : ~~x = ~x := by\n    rfl\n  rw [h\u2081]\n  rw [BitVec.not_not]"
+        },
+        {
+          "id": "ood-11",
+          "category": "bitvec_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmprttyr0gl.lean:4:8: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  (?x &&& ?y).toNat\nx y z : BitVec 256\na b c : Nat\n\u22a2 a &&& b &&& c = a &&& (b &&& c)\n/tmp/tmprttyr0gl.lean:6:2: error: type mismatch\n  h x.toNat y.toNat z.toNat\nhas type\n  x.toNat &&& y.toNat &&& z.toNat = x.toNat &&& (y.toNat &&& z.toNat) : Prop\nbut is expected to have type\n  x &&& y &&& z = x &&& (y &&& z) : Prop",
+          "final_code": "theorem bv256_and_assoc (x y z : BitVec 256) : (x &&& y) &&& z = x &&& (y &&& z) := by\n  have h : \u2200 (a b c : Nat), a &&& b &&& c = a &&& (b &&& c) := by\n    intro a b c\n    rw [BitVec.toNat_and]\n    rfl\n  exact h (x.toNat) (y.toNat) (z.toNat)"
+        },
+        {
+          "id": "ood-12",
+          "category": "bitvec_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp4jy7u_dj.lean:4:8: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  ?m.248 \u2228 ?m.249\nx y z : BitVec 64\na b c : Nat\n\u22a2 a ||| b ||| c = a ||| (b ||| c)\n/tmp/tmp4jy7u_dj.lean:5:2: error: type mismatch\n  h x.toNat y.toNat z.toNat\nhas type\n  x.toNat ||| y.toNat ||| z.toNat = x.toNat ||| (y.toNat ||| z.toNat) : Prop\nbut is expected to have type\n  x ||| y ||| z = x ||| (y ||| z) : Prop",
+          "final_code": "theorem bv64_or_assoc (x y z : BitVec 64) : (x ||| y) ||| z = x ||| (y ||| z) := by\n  have h : \u2200 (a b c : Nat), a ||| b ||| c = a ||| (b ||| c) := by\n    intro a b c\n    rw [Or.comm, Or.assoc]\n  exact h (x.toNat) (y.toNat) (z.toNat)"
+        },
+        {
+          "id": "ood-13",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp9cj12b2e.lean:12:10: error: tactic 'rewrite' failed, did not find instance of the pattern in the target expression\n  ?m.1013 - ?m.1014 + ?m.1014\nv : VaultLedger\namt : Nat\nh\u271d : amt \u2264 v.liquid\n\u22a2 v.liquid - amt + v.staked = v.liquid + v.staked - amt\n/tmp/tmp9cj12b2e.lean:13:4: error: type mismatch\n  h\u2081\nhas type\n  v.liquid - amt + v.staked = v.liquid + v.staked - amt : Prop\nbut is expected to have type\n  { liquid := v.liquid - amt, staked := v.staked + amt }.liquid +\n      { liquid := v.liquid - amt, staked := v.staked + amt }.staked =\n    v.liquid + v.staked : Prop\n/tmp/tmp9cj12b2e.lean:1",
+          "final_code": "structure VaultLedger where\n  liquid : Nat\n  staked : Nat\n\ndef stakeFunds (v : VaultLedger) (amt : Nat) : VaultLedger :=\n  if amt \u2264 v.liquid then { liquid := v.liquid - amt, staked := v.staked + amt } else v\n\ntheorem stakeFunds_total_preserved (v : VaultLedger) (amt : Nat) : (stakeFunds v amt).liquid + (stakeFunds v amt).staked = v.liquid + v.staked := by\n  unfold stakeFunds\n  split\n  \u00b7 have h\u2081 : v.liquid - amt + v.staked = v.liquid + v.staked - amt := by\n      rw [Nat.sub_add_cancel]\n    exact h\u2081\n  \u00b7 exact Eq.refl"
+        },
+        {
+          "id": "ood-14",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp7zeayb75.lean:11:4: error: type mismatch\n  Nat.le_refl\nhas type\n  \u2200 (n : Nat), n \u2264 n : Prop\nbut is expected to have type\n  g.highWater \u2264 { highWater := seq, acceptedCount := g.acceptedCount + 1 }.highWater : Prop\n/tmp/tmp7zeayb75.lean:12:4: error: tactic 'introN' failed, insufficient number of binders\ncase isFalse\ng : ReplayGuard\nseq : Nat\nh\u271d : \u00acg.highWater < seq\n\u22a2 g.highWater \u2264 g.highWater",
+          "final_code": "structure ReplayGuard where\n  highWater : Nat\n  acceptedCount : Nat\n\ndef observeSeq (g : ReplayGuard) (seq : Nat) : ReplayGuard :=\n  if g.highWater < seq then { highWater := seq, acceptedCount := g.acceptedCount + 1 } else g\n\ntheorem observeSeq_highWater_mono (g : ReplayGuard) (seq : Nat) : g.highWater \u2264 (observeSeq g seq).highWater := by\n  unfold observeSeq\n  split\n  \u00b7 exact Nat.le_refl\n  \u00b7 intro h\n    have h\u2081 : g.highWater < seq := by assumption\n    have h\u2082 : seq = (observeSeq g seq).highWater := by\n      cases (observeSeq g seq)\n      \u00b7 rfl\n    exact h\u2082.symm"
+        },
+        {
+          "id": "ood-15",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmppi067dz5.lean:11:4: error: type mismatch\n  h\nhas type\n  q.approvals \u2264 q.signers : Prop\nbut is expected to have type\n  { signers := q.signers, approvals := q.approvals + 1 }.approvals \u2264\n    { signers := q.signers, approvals := q.approvals + 1 }.signers : Prop\n/tmp/tmppi067dz5.lean:12:4: error: simp made no progress",
+          "final_code": "structure QuorumBox where\n  signers : Nat\n  approvals : Nat\n\ndef addApproval (q : QuorumBox) : QuorumBox :=\n  if q.approvals < q.signers then { q with approvals := q.approvals + 1 } else q\n\ntheorem addApproval_bounded (q : QuorumBox) (h : q.approvals \u2264 q.signers) : (addApproval q).approvals \u2264 (addApproval q).signers := by\n  unfold addApproval\n  split\n  \u00b7 exact h\n  \u00b7 simp [Nat.le_add_right]"
+        },
+        {
+          "id": "ood-16",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp4xvigayr.lean:8:12: error: unknown identifier 'r'\n/tmp/tmp4xvigayr.lean:8:18: error: unknown identifier 'r'\n/tmp/tmp4xvigayr.lean:8:26: error: unknown identifier 'r'\n/tmp/tmp4xvigayr.lean:8:34: error: unknown identifier 'x'\n/tmp/tmp4xvigayr.lean:8:38: error: unknown identifier 'y'\n/tmp/tmp4xvigayr.lean:8:51: error: unknown identifier 'x'\n/tmp/tmp4xvigayr.lean:8:55: error: unknown identifier 'y'\n/tmp/tmp4xvigayr.lean:9:10: error: unknown identifier 'r'\n/tmp/tmp4xvigayr.lean:8:61: error: unsolved goals\ntotal a b : Nat\n\u22a2 sorry = total - sorry - sorry",
+          "final_code": "def splitThreeWay (total a b : Nat) : Nat \u00d7 Nat \u00d7 Nat :=\n  let x := min total a\n  let y := min (total - x) b\n  (x, y, total - x - y)\n\ntheorem splitThreeWay_sum (total a b : Nat) : let r := splitThreeWay total a b; r.1 + r.2.1 + r.2.2 = total := by\n  unfold splitThreeWay\n  have h\u2081 : r.1 + r.2.1 + r.2.2 = x + y + (total - x - y) := by\n    simp [r]\n  exact h\u2081"
+        },
+        {
+          "id": "ood-17",
+          "category": "protocol_invariant",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "inductive ProposalStatus\n  | draft\n  | active\n  | executed\n  | vetoed\n  deriving DecidableEq\n\ndef vetoProposal : ProposalStatus \u2192 ProposalStatus\n  | .executed => .executed\n  | _ => .vetoed\n\ntheorem vetoProposal_executed_immutable : vetoProposal .executed = .executed := by\n  rfl"
+        },
+        {
+          "id": "ood-18",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpbh4tbaih.lean:6:26: error: application type mismatch\n  Nat.min_le_left ?m.135 h\u2081\nargument\n  h\u2081\nhas type\n  totalLen - cursor \u2264 totalLen : Prop\nbut is expected to have type\n  Nat : Type",
+          "final_code": "def boundedWindow (cursor winLen totalLen : Nat) : Nat :=\n  min winLen (totalLen - cursor)\n\ntheorem boundedWindow_le_winLen (cursor winLen totalLen : Nat) : boundedWindow cursor winLen totalLen \u2264 winLen := by\n  have h\u2081 : totalLen - cursor \u2264 totalLen := Nat.sub_le _ _\n  exact Nat.min_le_left _ h\u2081"
+        },
+        {
+          "id": "ood-19",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem mod_idemp_256 (x : Nat) : (x % 256) % 256 = x % 256 := by\n  have h : \u2200 (a b : Nat), a < b \u2192 a % b = a := by\n    intro a b hab\n    exact Nat.mod_eq_of_lt hab\n  have h\u2081 : x % 256 < 256 := Nat.mod_lt x (by decide)\n  exact h _ _ h\u2081"
+        },
+        {
+          "id": "ood-20",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpfiedof3t.lean:4:47: error: numerals are data in Lean, but the expected type is a proposition\n  ?m.207 < ?m.208 : Prop\n/tmp/tmpfiedof3t.lean:8:4: error: tactic 'rfl' failed, the left-hand side\n  0 + 64\nis not definitionally equal to the right-hand side\n  0\ncase zero\nh : \u2200 (x : Nat), x % 64 = x\n\u22a2 0 + 64 = 0\n/tmp/tmpfiedof3t.lean:9:13: error: unknown identifier 'a'",
+          "final_code": "theorem add_mod_cancel_64 (a : Nat) : (a + 64) % 64 = a % 64 := by\n  have h : \u2200 (x : Nat), x % 64 = x := by\n    intro x\n    exact Nat.mod_eq_of_lt (Nat.lt_add_right _ 64)\n  rw [h (a + 64)]\n  rw [h a]\n  cases a\n  \u00b7 rfl\n  \u00b7 exact h (a + 64)"
+        },
+        {
+          "id": "ood-21",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpxqpal750.lean:4:25: error: application type mismatch\n  Nat.add_comm x (Nat.mul_one x)\nargument\n  Nat.mul_one x\nhas type\n  x * 1 = x : Prop\nbut is expected to have type\n  Nat : Type\n/tmp/tmpxqpal750.lean:5:2: error: type mismatch\n  h n\nhas type\n  n + n = 2 * n : Prop\nbut is expected to have type\n  2 * n = n + n : Prop",
+          "final_code": "theorem mul_two_eq_add_self (n : Nat) : 2 * n = n + n := by\n  have h : \u2200 (x : Nat), x + x = 2 * x := by\n    intro x\n    exact Nat.add_comm x (Nat.mul_one x)\n  exact h n"
+        },
+        {
+          "id": "ood-22",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp33chgl85.lean:2:28: error: type mismatch\n  Nat.eq_zero_or_pos b\nhas type\n  b = 0 \u2228 b > 0 : Prop\nbut is expected to have type\n  b = 0 \u2228 b \u2260 0 : Prop\n/tmp/tmp33chgl85.lean:4:19: error: unknown constant 'Nat.div_eq_0_of_lt'\n/tmp/tmp33chgl85.lean:6:39: error: unknown constant 'Nat.div_mod_eq'\n/tmp/tmp33chgl85.lean:7:40: error: application type mismatch\n  Nat.mod_lt a b\nargument\n  b\nhas type\n  Nat : Type\nbut is expected to have type\n  b > 0 : Prop\n/tmp/tmp33chgl85.lean:8:31: error: unknown constant 'Nat.mul_le_right'\n/tmp/tmp33chgl85.lean:9:26: error: application type mismatch\n  Nat.le_tran",
+          "final_code": "theorem nat_div_le_self (a b : Nat) : a / b \u2264 a := by\n  have h : b = 0 \u2228 b \u2260 0 := Nat.eq_zero_or_pos b\n  cases h with\n  | inl h => exact Nat.div_eq_0_of_lt h\n  | inr h =>\n    have h\u2081 : a / b * b + a % b = a := Nat.div_mod_eq a b\n    have h\u2082 : a % b < b := Nat.mod_lt a b\n    have h\u2083 : a / b * b \u2264 a := Nat.mul_le_right _ b\n    exact Nat.le_trans h\u2083 (Nat.add_le_add_left h\u2082)"
+        },
+        {
+          "id": "ood-23",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem nat_min_comm (a b : Nat) : min a b = min b a := by\n  apply Nat.min_comm"
+        },
+        {
+          "id": "ood-24",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpdf4g5j9v.lean:3:26: error: tactic 'rfl' failed, the left-hand side\n  Nat.instMax.1 (n\u271d\u00b9 + 1) (n\u271d + 1)\nis not definitionally equal to the right-hand side\n  Nat.instMax.1 (n\u271d + 1) (n\u271d\u00b9 + 1)\ncase succ.succ\nn\u271d\u00b9 n\u271d : Nat\n\u22a2 Nat.instMax.1 (n\u271d\u00b9 + 1) (n\u271d + 1) = Nat.instMax.1 (n\u271d + 1) (n\u271d\u00b9 + 1)\n/tmp/tmpdf4g5j9v.lean:1:56: error: unsolved goals\ncase succ.succ\nn\u271d\u00b9 n\u271d : Nat\n\u22a2 Nat.instMax.1 (n\u271d\u00b9 + 1) (n\u271d + 1) = Nat.instMax.1 (n\u271d + 1) (n\u271d\u00b9 + 1)",
+          "final_code": "theorem nat_max_comm (a b : Nat) : max a b = max b a := by\n  unfold max\n  cases a <;> cases b <;> rfl"
+        }
+      ]
+    },
+    "grpo": {
+      "summary": {
+        "arm": "Arm 2: Stage 2 GRPO (nullxgery/mycelium-lean4-grpo-v2)",
+        "total": 24,
+        "pass_at_1_count": 14,
+        "pass_at_1_pct": 58.33,
+        "repair_at_3_count": 14,
+        "repair_at_3_pct": 58.33,
+        "repair_gain_pct": 0.0
+      },
+      "records": [
+        {
+          "id": "ood-01",
+          "category": "tree_induction",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "inductive BinTree (\u03b1 : Type)\n  | leaf\n  | node (l : BinTree \u03b1) (v : \u03b1) (r : BinTree \u03b1)\n\ndef nodeCount {\u03b1 : Type} : BinTree \u03b1 \u2192 Nat\n  | .leaf => 0\n  | .node l _ r => 1 + nodeCount l + nodeCount r\n\ndef mirrorTree {\u03b1 : Type} : BinTree \u03b1 \u2192 BinTree \u03b1\n  | .leaf => .leaf\n  | .node l v r => .node (mirrorTree r) v (mirrorTree l)\n\ntheorem mirrorTree_involutive {\u03b1 : Type} (t : BinTree \u03b1) : mirrorTree (mirrorTree t) = t := by\n  induction t with\n  | leaf => rfl\n  | node l v r ihl ihr =>\n    simp [mirrorTree]\n    simp [ihl, ihr]"
+        },
+        {
+          "id": "ood-02",
+          "category": "tree_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpwizkqs1l.lean:16:25: error: unsolved goals\ncase node\n\u03b1 : Type\nl : BinTree \u03b1\nv : \u03b1\nr : BinTree \u03b1\nih_l : nodeCount (mirrorTree l) = nodeCount l\nih_r : nodeCount (mirrorTree r) = nodeCount r\n\u22a2 nodeCount r + nodeCount l = nodeCount l + nodeCount r",
+          "final_code": "inductive BinTree (\u03b1 : Type)\n  | leaf\n  | node (l : BinTree \u03b1) (v : \u03b1) (r : BinTree \u03b1)\n\ndef nodeCount {\u03b1 : Type} : BinTree \u03b1 \u2192 Nat\n  | .leaf => 0\n  | .node l _ r => 1 + nodeCount l + nodeCount r\n\ndef mirrorTree {\u03b1 : Type} : BinTree \u03b1 \u2192 BinTree \u03b1\n  | .leaf => .leaf\n  | .node l v r => .node (mirrorTree r) v (mirrorTree l)\n\ntheorem nodeCount_mirror {\u03b1 : Type} (t : BinTree \u03b1) : nodeCount (mirrorTree t) = nodeCount t := by\n  induction t with\n  | leaf => rfl\n  | node l v r ih_l ih_r =>\n    simp [nodeCount, mirrorTree]\n    simp [ih_l, ih_r]\n    simp [Nat.add_assoc]"
+        },
+        {
+          "id": "ood-03",
+          "category": "expr_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpsq5al_hq.lean:18:22: error: unsolved goals\ncase add\na b : ArithExpr\nih_a : evalArith (simplifyZero a) = evalArith a\nih_b : evalArith (simplifyZero b) = evalArith b\n\u22a2 evalArith (simplifyZero (a.add b)) = evalArith a + evalArith b",
+          "final_code": "inductive ArithExpr\n  | lit (n : Nat)\n  | add (a b : ArithExpr)\n\ndef evalArith : ArithExpr \u2192 Nat\n  | .lit n => n\n  | .add a b => evalArith a + evalArith b\n\ndef simplifyZero : ArithExpr \u2192 ArithExpr\n  | .lit n => .lit n\n  | .add a (.lit 0) => simplifyZero a\n  | .add a b => .add (simplifyZero a) (simplifyZero b)\n\ntheorem evalArith_simplifyZero (e : ArithExpr) : evalArith (simplifyZero e) = evalArith e := by\n  induction e with\n  | lit n =>\n    simp [simplifyZero, evalArith]\n  | add a b ih_a ih_b =>\n    simp [simplifyZero, evalArith, ih_a, ih_b]"
+        },
+        {
+          "id": "ood-04",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpb0vspde5.lean:2:8: error: unknown constant 'List.take_add_drop'",
+          "final_code": "theorem take_add_drop_eq (n : Nat) (xs : List \u03b1) : xs.take n ++ xs.drop n = xs := by\n  simp [List.take_add_drop]"
+        },
+        {
+          "id": "ood-05",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpmz4dzk53.lean:5:4: error: tactic 'simp' failed, nested error:\nmaximum recursion depth has been reached\nuse `set_option maxRecDepth <num>` to increase limit\nuse `set_option diagnostics true` to get diagnostic information",
+          "final_code": "theorem reverse_map_comm (f : \u03b1 \u2192 \u03b2) (xs : List \u03b1) : (xs.map f).reverse = xs.reverse.map f := by\n  induction xs with\n  | nil => rfl\n  | cons x xs ih =>\n    simp [List.map, List.reverse, ih]"
+        },
+        {
+          "id": "ood-06",
+          "category": "list_induction",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem filter_append_comm (p : \u03b1 \u2192 Bool) (xs ys : List \u03b1) : (xs ++ ys).filter p = xs.filter p ++ ys.filter p := by\n  simp [List.filter_append]"
+        },
+        {
+          "id": "ood-07",
+          "category": "list_induction",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem zip_length_eq_min (xs : List \u03b1) (ys : List \u03b2) : (List.zip xs ys).length = min xs.length ys.length := by\n  simp [List.zip]"
+        },
+        {
+          "id": "ood-08",
+          "category": "list_induction",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp51cg8gkc.lean:7:8: error: unsolved goals\ncase nil\nys : List Nat\n\u22a2 prodList ys = prodList [] * prodList ys",
+          "final_code": "def prodList : List Nat \u2192 Nat\n  | [] => 1\n  | x :: xs => x * prodList xs\n\ntheorem prodList_append (xs ys : List Nat) : prodList (xs ++ ys) = prodList xs * prodList ys := by\n  induction xs with\n  | nil => simp [List.nil_append]\n  | cons x xs ih =>\n    simp [List.append_cons, prodList, ih]\n    simp [Nat.mul_assoc]"
+        },
+        {
+          "id": "ood-09",
+          "category": "bitvec_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem bv64_xor_cancel_right (x y : BitVec 64) : (x ^^^ y) ^^^ y = x := by\n  simp [BitVec.xor_assoc]"
+        },
+        {
+          "id": "ood-10",
+          "category": "bitvec_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem bv32_not_not (x : BitVec 32) : ~~~(~~~x) = x := by\n  simp [BitVec.not_not]"
+        },
+        {
+          "id": "ood-11",
+          "category": "bitvec_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem bv256_and_assoc (x y z : BitVec 256) : (x &&& y) &&& z = x &&& (y &&& z) := by\n  simp [BitVec.and_assoc]"
+        },
+        {
+          "id": "ood-12",
+          "category": "bitvec_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem bv64_or_assoc (x y z : BitVec 64) : (x ||| y) ||| z = x ||| (y ||| z) := by\n  simp [BitVec.or_assoc]"
+        },
+        {
+          "id": "ood-13",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmp_d_ln9u0.lean:8:146: error: unsolved goals\ncase isTrue\nv : VaultLedger\namt : Nat\nh\u271d : amt \u2264 v.liquid\n\u22a2 v.liquid - amt + (v.staked + amt) = v.liquid + v.staked",
+          "final_code": "structure VaultLedger where\n  liquid : Nat\n  staked : Nat\n\ndef stakeFunds (v : VaultLedger) (amt : Nat) : VaultLedger :=\n  if amt \u2264 v.liquid then { liquid := v.liquid - amt, staked := v.staked + amt } else v\n\ntheorem stakeFunds_total_preserved (v : VaultLedger) (amt : Nat) : (stakeFunds v amt).liquid + (stakeFunds v amt).staked = v.liquid + v.staked := by\n  unfold stakeFunds\n  split <;> simp [Nat.sub_add_cancel]"
+        },
+        {
+          "id": "ood-14",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpue0zqu5s.lean:9:16: error: unknown tactic\n/tmp/tmpue0zqu5s.lean:8:112: error: unsolved goals\ncase mk\nseq highWater\u271d acceptedCount\u271d : Nat\n\u22a2 { highWater := highWater\u271d, acceptedCount := acceptedCount\u271d }.highWater \u2264\n    (observeSeq { highWater := highWater\u271d, acceptedCount := acceptedCount\u271d } seq).highWater",
+          "final_code": "structure ReplayGuard where\n  highWater : Nat\n  acceptedCount : Nat\n\ndef observeSeq (g : ReplayGuard) (seq : Nat) : ReplayGuard :=\n  if g.highWater < seq then { highWater := seq, acceptedCount := g.acceptedCount + 1 } else g\n\ntheorem observeSeq_highWater_mono (g : ReplayGuard) (seq : Nat) : g.highWater \u2264 (observeSeq g seq).highWater := by\n  cases g with highWater acceptedCount\n  simp [observeSeq]"
+        },
+        {
+          "id": "ood-15",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmponv2j2zs.lean:11:2: error: unsolved goals\ncase isTrue\nq : QuorumBox\nh : q.approvals \u2264 q.signers\nh\u271d : q.approvals < q.signers\n\u22a2 q.approvals + 1 \u2264 q.signers\n/tmp/tmponv2j2zs.lean:12:4: error: type mismatch\n  Nat.le_succ_of_le h\nhas type\n  q.approvals \u2264 q.signers.succ : Prop\nbut is expected to have type\n  q.approvals \u2264 q.signers : Prop",
+          "final_code": "structure QuorumBox where\n  signers : Nat\n  approvals : Nat\n\ndef addApproval (q : QuorumBox) : QuorumBox :=\n  if q.approvals < q.signers then { q with approvals := q.approvals + 1 } else q\n\ntheorem addApproval_bounded (q : QuorumBox) (h : q.approvals \u2264 q.signers) : (addApproval q).approvals \u2264 (addApproval q).signers := by\n  unfold addApproval\n  split\n  \u00b7 simp [h]\n  \u00b7 exact Nat.le_succ_of_le h"
+        },
+        {
+          "id": "ood-16",
+          "category": "protocol_invariant",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpvad358gi.lean:8:2: error: simp made no progress",
+          "final_code": "def splitThreeWay (total a b : Nat) : Nat \u00d7 Nat \u00d7 Nat :=\n  let x := min total a\n  let y := min (total - x) b\n  (x, y, total - x - y)\n\ntheorem splitThreeWay_sum (total a b : Nat) : let r := splitThreeWay total a b; r.1 + r.2.1 + r.2.2 = total := by\n  simp [splitThreeWay]\n  simp [Nat.min_le_left]\n  simp [Nat.sub_add_cancel]"
+        },
+        {
+          "id": "ood-17",
+          "category": "protocol_invariant",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "inductive ProposalStatus\n  | draft\n  | active\n  | executed\n  | vetoed\n  deriving DecidableEq\n\ndef vetoProposal : ProposalStatus \u2192 ProposalStatus\n  | .executed => .executed\n  | _ => .vetoed\n\ntheorem vetoProposal_executed_immutable : vetoProposal .executed = .executed := by\n  rfl"
+        },
+        {
+          "id": "ood-18",
+          "category": "protocol_invariant",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "def boundedWindow (cursor winLen totalLen : Nat) : Nat :=\n  min winLen (totalLen - cursor)\n\ntheorem boundedWindow_le_winLen (cursor winLen totalLen : Nat) : boundedWindow cursor winLen totalLen \u2264 winLen := by\n  exact Nat.min_le_left winLen (totalLen - cursor)"
+        },
+        {
+          "id": "ood-19",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem mod_idemp_256 (x : Nat) : (x % 256) % 256 = x % 256 := by\n  simp [Nat.mod_eq_of_lt]"
+        },
+        {
+          "id": "ood-20",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem add_mod_cancel_64 (a : Nat) : (a + 64) % 64 = a % 64 := by\n  simp [Nat.add_mod]"
+        },
+        {
+          "id": "ood-21",
+          "category": "arith_ood",
+          "solved_round": 0,
+          "final_status": "compile_error",
+          "last_diag": "/tmp/tmpmhdyfx2l.lean:2:2: error: simp made no progress",
+          "final_code": "theorem mul_two_eq_add_self (n : Nat) : 2 * n = n + n := by\n  simp [Nat.mul]"
+        },
+        {
+          "id": "ood-22",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem nat_div_le_self (a b : Nat) : a / b \u2264 a := by\n  apply Nat.div_le_self"
+        },
+        {
+          "id": "ood-23",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem nat_min_comm (a b : Nat) : min a b = min b a := by\n  apply Nat.min_comm"
+        },
+        {
+          "id": "ood-24",
+          "category": "arith_ood",
+          "solved_round": 1,
+          "final_status": "ok",
+          "last_diag": "",
+          "final_code": "theorem nat_max_comm (a b : Nat) : max a b = max b a := by\n  apply Nat.max_comm"
+        }
+      ]
+    }
+  }
+}
