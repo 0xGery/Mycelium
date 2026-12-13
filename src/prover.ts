@@ -284,12 +284,12 @@ def verify_code(lean_bin, code, sig, prefix):
 
 def try_closers(lean_bin, code, sig, prefix, diag=""):
     raw_lines = code.rstrip().splitlines()
-      if "no goals to be solved" in diag and len(raw_lines) > 1:
-        for trim in (1, 2):
-            if len(raw_lines) > trim:
-                ok, _, _, _ = verify_code(lean_bin, "\\n".join(raw_lines[:-trim]), sig, prefix)
-                if ok:
-                    return "\\n".join(raw_lines[:-trim])
+    if "no goals to be solved" in diag and len(raw_lines) > 1:
+    for trim in (1, 2):
+      if len(raw_lines) > trim:
+        ok, _, _, _ = verify_code(lean_bin, "\\n".join(raw_lines[:-trim]), sig, prefix)
+        if ok:
+          return "\\n".join(raw_lines[:-trim])
     lines = [ln for ln in code.rstrip().splitlines() if ln.strip()]
     if not lines:
         return None
