@@ -30,7 +30,7 @@ from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import GRPOConfig, GRPOTrainer, SFTConfig, SFTTrainer
 
-FORBIDDEN_TOKENS = re.compile(r"\b(sorry|admit|axiom|unsafe|implemented_by|extern)\b")
+FORBIDDEN_TOKENS = re.compile(r"\b(sorry|admit|axiom|native_decide|unsafe|implemented_by|extern)\b")
 
 
 def install_lean(toolchain: str = "leanprover/lean4:v4.14.0") -> str:

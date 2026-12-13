@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mycelium-lean4"
+version = "0.2.0"
+description = "Machine-checked formal verification engine and RLVR prover CLI for Lean 4"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "huggingface_hub>=0.26.0",
+]
+
+[project.optional-dependencies]
+local = [
+  "torch",
+  "transformers>=4.46.0",
+  "peft>=0.14.0",
+  "accelerate>=1.0.0",
+  "tiktoken",
+  "sentencepiece",
+  "protobuf",
+]
+
+[project.scripts]
+mycelium = "mycelium.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mycelium*"]
