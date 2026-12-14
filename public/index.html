@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mycelium — Neuro-Symbolic Verification Engine</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --panel: #111114;
+      --panel-alt: #16161b;
+      --border: #27272f;
+      --border-strong: #3f3f4d;
+      --text: #f4f4f6;
+      --muted: #9898a6;
+      --accent: #0000db;
+      --accent-hi: #2b2bff;
+      --ok: #16a34a;
+      --ok-bg: rgba(22, 163, 74, 0.12);
+      --bad: #dc2626;
+      --bad-bg: rgba(220, 38, 38, 0.12);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 18px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 14px;
+      height: 14px;
+      background: var(--accent-hi);
+      border: 1px solid #6b6bff;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .brand span {
+      color: var(--muted);
+      font-size: 13px;
+      font-family: var(--mono);
+    }
+    .status-pill {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .status-pill.online { border-color: var(--ok); color: #86efac; }
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px 28px 48px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 22px;
+    }
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .card-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      flex: 1;
+      padding: 11px 14px;
+      background: transparent;
+      border: none;
+      border-right: 1px solid var(--border);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .tab:last-child { border-right: none; }
+    .tab.active {
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .presets {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .preset-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .preset-btn {
+      background: var(--panel-alt);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .preset-btn:hover, .preset-btn.active {
+      border-color: var(--accent-hi);
+      background: rgba(0, 0, 219, 0.28);
+    }
+    .preset-tag {
+      font-size: 10px;
+      padding: 1px 5px;
+      margin-left: 5px;
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+    }
+    .controls {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .field label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input, .field select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 7px 9px;
+    }
+    textarea#editor {
+      width: 100%;
+      min-height: 360px;
+      resize: vertical;
+      background: var(--bg);
+      color: #e4e4ec;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.55;
+      outline: none;
+    }
+    .actions {
+      padding: 14px 16px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .btn-primary {
+      background: var(--accent);
+      border: 1px solid var(--accent-hi);
+      color: #ffffff;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--accent-hi); }
+    .btn-secondary {
+      background: var(--panel-alt);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { border-color: var(--text); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+    @media (max-width: 700px) {
+      .pipeline { grid-template-columns: 1fr 1fr; }
+    }
+    .stage {
+      padding: 10px 12px;
+      border-right: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .stage:last-child { border-right: none; }
+    .stage-name { color: var(--muted); display: block; margin-bottom: 3px; }
+    .stage-state { font-weight: 600; color: var(--muted); }
+    .stage.pass .stage-state { color: #4ade80; }
+    .stage.fail .stage-state { color: #f87171; }
+    .stage.warn .stage-state { color: #fbbf24; }
+    .stage.run .stage-state { color: #818cf8; }
+    .verdict {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel-alt);
+    }
+    .verdict.ok { background: var(--ok-bg); border-bottom-color: var(--ok); }
+    .verdict.bad { background: var(--bad-bg); border-bottom-color: var(--bad); }
+    .verdict.warn { background: var(--warn-bg); border-bottom-color: var(--warn); }
+    .verdict-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .verdict-badge {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .invariants {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .inv-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(0, 0, 0, 0.35);
+    }
+    .output-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+    .section-box {
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-head {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    pre {
+      margin: 0;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #e4e4ec;
+    }
+    .mini-btn {
+      background: var(--panel-alt);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <h1>Mycelium</h1>
+      <span>neuro-symbolic verification · lean 4.14.0 · grpo-v3</span>
+    </div>
+    <div id="server-status" class="status-pill">checking server...</div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="tabs">
+        <button id="tab-rust" class="tab active" onclick="setMode('rust')">01. Rust (.rs) → CT + Extract + Prove</button>
+        <button id="tab-lean" class="tab" onclick="setMode('lean')">02. Lean 4 (.lean) → Refute + Split + Prove</button>
+      </div>
+
+      <div class="presets">
+        <span class="preset-label">PRESETS:</span>
+        <button class="preset-btn active" data-preset="bitvec_overflow" onclick="loadPreset('bitvec_overflow')">
+          BitVec 64 Overflow Trap <span class="preset-tag">FALSE</span>
+        </button>
+        <button class="preset-btn" data-preset="ct_leak" onclick="loadPreset('ct_leak')">
+          CT Side-Channel Leak <span class="preset-tag">CT001-003</span>
+        </button>
+        <button class="preset-btn" data-preset="vault_trace" onclick="loadPreset('vault_trace')">
+          Vault Trace Invariant <span class="preset-tag">INDUCTION</span>
+        </button>
+        <button class="preset-btn" data-preset="subgoal_decomp" onclick="loadPreset('subgoal_decomp')">
+          Subgoal Decomposition <span class="preset-tag">SPLIT</span>
+        </button>
+      </div>
+
+      <div class="controls">
+        <div class="field">
+          <label id="target-label">TARGET FUNCTION</label>
+          <input id="target-name" type="text" value="add_mod_large" />
+        </div>
+        <div class="field" id="domain-field">
+          <label>INTEGER DOMAIN</label>
+          <select id="extract-mode">
+            <option value="bitvec" selected>bitvec (BitVec 64)</option>
+            <option value="nat">nat (Unbounded Nat)</option>
+          </select>
+        </div>
+        <div class="field" id="secret-field">
+          <label>SECRET VARS (COMMA)</label>
+          <input id="secret-vars" type="text" placeholder="auto-detect" />
+        </div>
+        <div class="field">
+          <label>PROVER BACKEND</label>
+          <select id="backend">
+            <option value="local" selected>local ($0 OpenAI API)</option>
+            <option value="hf-job">hf-job (Cloud GPU)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>BUDGET × CANDIDATES</label>
+          <select id="budget-cfg">
+            <option value="2x2" selected>2 rounds × 2 cands</option>
+            <option value="3x4">3 rounds × 4 cands</option>
+            <option value="1x1">1 round × 1 cand</option>
+          </select>
+        </div>
+      </div>
+
+      <textarea id="editor" spellcheck="false"></textarea>
+
+      <div class="actions">
+        <button id="btn-static" class="btn-secondary" onclick="runPipeline(false)">
+          Run Fast Static Gates (&lt;1s, $0)
+        </button>
+        <button id="btn-full" class="btn-primary" onclick="runPipeline(true)">
+          Run Full AI + Kernel Pipeline
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Verification Telemetry &amp; Kernel Output</span>
+        <span id="elapsed-label" class="card-title">ready</span>
+      </div>
+
+      <div class="pipeline">
+        <div class="stage" id="st-ct"><span class="stage-name">1. CT GATE</span><span class="stage-state">IDLE</span></div>
+        <div class="stage" id="st-extract"><span class="stage-name">2. EXTRACT</span><span class="stage-state">IDLE</span></div>
+        <div class="stage" id="st-refute"><span class="stage-name">3. REFUTE</span><span class="stage-state">IDLE</span></div>
+        <div class="stage" id="st-split"><span class="stage-name">4. SPLIT</span><span class="stage-state">IDLE</span></div>
+        <div class="stage" id="st-prove"><span class="stage-name">5. AI+KERNEL</span><span class="stage-state">IDLE</span></div>
+      </div>
+
+      <div id="verdict-box" class="verdict">
+        <div class="verdict-top">
+          <span id="verdict-title" class="verdict-badge">AWAITING INPUT</span>
+          <span id="verdict-meta" class="card-title">Select a preset or paste Rust / Lean 4 code</span>
+        </div>
+        <div id="verdict-desc" style="font-size: 13px; color: var(--muted); margin-top: 6px;">
+          Deterministic gates (CT taint analysis, Rust-to-Lean lowering, #eval counterexamples, and subgoal lifting) execute in under 1 second before neural proof search is invoked.
+        </div>
+        <div id="invariants-row" class="invariants"></div>
+      </div>
+
+      <div class="output-body" id="output-body">
+        <div class="section-box">
+          <div class="section-head">
+            <span>ARTIFACT PREVIEW</span>
+            <button class="mini-btn" onclick="copyPrimary()">Copy Output</button>
+          </div>
+          <pre id="primary-output">Click "Run Fast Static Gates" to test CT analysis, Lean 4 extraction, #eval refutation, and subgoal lifting locally in &lt;1s.</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PRESETS = {
+      bitvec_overflow: {
+        mode: "rust",
+        target: "add_mod_large",
+        extractMode: "bitvec",
+        secrets: "",
+        code: `/// @ensures result.toNat = (a.toNat + b.toNat) % 9223372036854775809
+pub fn add_mod_large(a: u64, b: u64) -> u64 {
+    let p: u64 = 9223372036854775809;
+    let sum = (a % p) + (b % p);
+    if sum >= p {
+        sum - p
+    } else {
+        sum
+    }
+}`
+      },
+      ct_leak: {
+        mode: "rust",
+        target: "leaky_key_reduce",
+        extractMode: "bitvec",
+        secrets: "secret",
+        code: `pub fn leaky_key_reduce(secret: u64, modulus: u64, table: &[u64; 16]) -> u64 {
+    let idx = secret & 15;
+    let slot = table[idx];
+    if secret > 1024 {
+        slot % secret
+    } else {
+        slot
+    }
+}`
+      },
+      vault_trace: {
+        mode: "lean",
+        target: "trace_preserves_supply",
+        extractMode: "nat",
+        secrets: "",
+        code: `inductive Tx where
+  | deposit (amt : Nat)
+  | lock (amt : Nat)
+  | slash (amt : Nat)
+
+structure Vault where
+  free : Nat
+  locked : Nat
+  slashed : Nat
+
+def step (v : Vault) : Tx → Vault
+  | .deposit a => { v with free := v.free + a }
+  | .lock a    => if a ≤ v.free then { v with free := v.free - a, locked := v.locked + a } else v
+  | .slash a   => if a ≤ v.locked then { v with locked := v.locked - a, slashed := v.slashed + a } else v
+
+def runTrace (v : Vault) : List Tx → Vault
+  | [] => v
+  | t :: ts => runTrace (step v t) ts
+
+def depositSum : List Tx → Nat
+  | [] => 0
+  | .deposit a :: ts => a + depositSum ts
+  | _ :: ts => depositSum ts
+
+def totalSupply (v : Vault) : Nat :=
+  v.free + v.locked + v.slashed
+
+theorem trace_preserves_supply (v : Vault) (ts : List Tx) :
+    totalSupply (runTrace v ts) = totalSupply v + depositSum ts := by
+  sorry`
+      },
+      subgoal_decomp: {
+        mode: "lean",
+        target: "revCustom_involutive",
+        extractMode: "nat",
+        secrets: "",
+        code: `def revCustom : List α → List α
+  | [] => []
+  | x :: xs => revCustom xs ++ [x]
+
+theorem revCustom_involutive (xs : List α) : revCustom (revCustom xs) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp [revCustom]
+    sorry`
+      }
+    };
+
+    let currentMode = "rust";
+    let lastCopyText = "";
+
+    function setStage(id, cls, label) {
+      const el = document.getElementById(id);
+      el.className = "stage " + cls;
+      el.querySelector(".stage-state").textContent = label;
+    }
+
+    function resetStages() {
+      ["st-ct", "st-extract", "st-refute", "st-split", "st-prove"].forEach((id) => setStage(id, "", "IDLE"));
+    }
+
+    function setVerdict(cls, title, meta, desc, tags = []) {
+      const box = document.getElementById("verdict-box");
+      box.className = "verdict " + cls;
+      document.getElementById("verdict-title").textContent = title;
+      document.getElementById("verdict-meta").textContent = meta;
+      document.getElementById("verdict-desc").textContent = desc;
+      const inv = document.getElementById("invariants-row");
+      inv.innerHTML = tags.map((t) => `<span class="inv-tag">${t}</span>`).join("");
+    }
+
+    function renderSections(sections) {
+      const body = document.getElementById("output-body");
+      lastCopyText = sections[0]?.content ?? "";
+      body.innerHTML = sections.map((s, idx) => `
+        <div class="section-box">
+          <div class="section-head">
+            <span>${s.title}</span>
+            ${idx === 0 ? '<button class="mini-btn" onclick="copyPrimary()">Copy Output</button>' : ""}
+          </div>
+          <pre>${escapeHtml(s.content)}</pre>
+        </div>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function copyPrimary() {
+      if (lastCopyText) navigator.clipboard.writeText(lastCopyText);
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById("tab-rust").className = "tab" + (mode === "rust" ? " active" : "");
+      document.getElementById("tab-lean").className = "tab" + (mode === "lean" ? " active" : "");
+      document.getElementById("target-label").textContent = mode === "rust" ? "TARGET FUNCTION" : "TARGET THEOREM";
+      document.getElementById("domain-field").style.display = mode === "rust" ? "block" : "none";
+      document.getElementById("secret-field").style.display = mode === "rust" ? "block" : "none";
+    }
+
+    function loadPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === key);
+      });
+      setMode(p.mode);
+      document.getElementById("target-name").value = p.target;
+      document.getElementById("extract-mode").value = p.extractMode;
+      document.getElementById("secret-vars").value = p.secrets;
+      document.getElementById("editor").value = p.code;
+      resetStages();
+    }
+
+    async function postJson(path, payload) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return res.json();
+    }
+
+    async function runPipeline(includeProver) {
+      const t0 = performance.now();
+      const code = document.getElementById("editor").value;
+      const target = document.getElementById("target-name").value.trim();
+      const extractMode = document.getElementById("extract-mode").value;
+      const secretsRaw = document.getElementById("secret-vars").value.trim();
+      const secrets = secretsRaw ? secretsRaw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+      const backend = document.getElementById("backend").value;
+      const [budget, candidates] = document.getElementById("budget-cfg").value.split("x").map(Number);
+
+      document.getElementById("btn-static").disabled = true;
+      document.getElementById("btn-full").disabled = true;
+      resetStages();
+
+      try {
+        let leanCode = code;
+        let theoremName = target;
+        const sections = [];
+
+        if (currentMode === "rust") {
+          setStage("st-ct", "run", "SCANNING");
+          const ct = await postJson("/ct", { code, fn: target || undefined, secrets });
+          if (!ct.ok) {
+            setStage("st-ct", "fail", `${ct.totalViolations} LEAK(S)`);
+            const lines = [];
+            for (const rep of ct.reports ?? []) {
+              for (const v of rep.violations ?? []) {
+                lines.push(`[${v.rule}] line ${v.line} in ${v.functionName}: ${v.message}\n  code: ${v.snippet}\n  fix : ${v.remediation}`);
+              }
+            }
+            setVerdict(
+              "bad",
+              "CT SIDE-CHANNEL VIOLATION",
+              `${ct.totalViolations} timing violation(s) caught in <1s`,
+              "Proof search halted before GPU spend because secret-dependent timing leaks were detected.",
+              ["CT Taint Gate", "0 GPU Tokens Spent"]
+            );
+            renderSections([{ title: "CONSTANT-TIME DIAGNOSTICS", content: lines.join("\n\n") }]);
+            return;
+          }
+          setStage("st-ct", "pass", "0 LEAKS");
+
+          setStage("st-extract", "run", "LOWERING");
+          const ext = await postJson("/extract", { code, fn: target || undefined, mode: extractMode });
+          if (!ext.typechecked) {
+            setStage("st-extract", "fail", "TYPE ERR");
+            setVerdict("bad", "EXTRACTION TYPE ERROR", `mode=${extractMode}`, ext.diagnostics || "Failed Lean 4 typecheck.");
+            renderSections([{ title: "EXTRACTED LEAN 4 + DIAGNOSTICS", content: (ext.leanCode || "") + "\n\n" + (ext.diagnostics || "") }]);
+            return;
+          }
+          setStage("st-extract", "pass", "LEAN4 OK");
+          leanCode = ext.leanCode;
+          theoremName = (ext.functions?.[0]?.name || target) + "_spec";
+          sections.push({ title: `EXTRACTED LEAN 4 SPECIFICATION (${extractMode.toUpperCase()})`, content: leanCode.trim() });
+        } else {
+          setStage("st-ct", "pass", "N/A");
+          setStage("st-extract", "pass", "LEAN INPUT");
+        }
+
+        setStage("st-refute", "run", "#EVAL");
+        const ref = await postJson("/refute", { code: leanCode, theorem: theoremName });
+        if (ref.falsified) {
+          setStage("st-refute", "fail", "FALSIFIED");
+          setVerdict(
+            "bad",
+            "FALSE — COUNTEREXAMPLE FOUND",
+            `${theoremName} · caught via #eval in <1s`,
+            "Specification is mathematically false on concrete inputs. Neural proof search skipped.",
+            ["#eval Refuter", "0 GPU Tokens Spent"]
+          );
+          sections.unshift({
+            title: "CONCRETE COUNTEREXAMPLE",
+            content: `Theorem: ${theoremName}\nCounterexample: ${ref.counterexample}\nReason: ${ref.reason}`,
+          });
+          renderSections(sections);
+          return;
+        }
+        setStage("st-refute", "pass", "UNREFUTED");
+
+        setStage("st-split", "run", "GOALS");
+        const nxt = await postJson("/next", { code: leanCode, theorem: theoremName });
+        const liftedCount = nxt.liftedSubgoals?.length ?? 0;
+        setStage("st-split", "pass", `${nxt.openGoals?.length ?? 0} GOAL(S)`);
+
+        if (nxt.openGoals?.length > 0) {
+          const goalText = nxt.openGoals.join("\n\n") +
+            (liftedCount > 0 ? "\n\nLifted helper signatures:\n" + nxt.liftedSubgoals.map((s) => "  + " + s).join("\n") : "");
+          sections.push({ title: `OPEN SUBGOALS & LIFTED HELPERS (${liftedCount})`, content: goalText });
+        }
+
+        if (!includeProver) {
+          setStage("st-prove", "warn", "SKIPPED");
+          setVerdict(
+            "ok",
+            "STATIC GATES PASSED (<1s, $0)",
+            `${theoremName} · ready for neural proof search`,
+            "All deterministic gates passed with 0 side-channel leaks and 0 counterexamples.",
+            ["Lean 4.14.0", "CT Clean", "Unrefuted", `${liftedCount} Lifted Subgoal(s)`]
+          );
+          renderSections(sections);
+          return;
+        }
+
+        setStage("st-prove", "run", "PROVING...");
+        const prv = await postJson("/prove", {
+          code: leanCode,
+          theorem: theoremName,
+          backend,
+          budget,
+          candidates,
+          skipRefute: true,
+        });
+
+        if (prv.outcome === "Proved") {
+          setStage("st-prove", "pass", "VERIFIED");
+          setVerdict(
+            "ok",
+            "PROVED — KERNEL VERIFIED",
+            `${theoremName} · ${prv.elapsed_s}s · ${prv.candidates_checked} checked`,
+            "Discharged by GRPO-v3 and accepted by the Lean 4 (v4.14.0) type-theory kernel.",
+            ["Lean 4.14.0", "0 sorry", "0 axioms", "0 native_decide", "Signature Locked"]
+          );
+          sections.unshift({ title: "MACHINE-CHECKED LEAN 4 PROOF", content: prv.verified_code || "" });
+        } else if (prv.outcome === "False") {
+          setStage("st-prove", "fail", "FALSE");
+          setVerdict("bad", "FALSE — REFUTED", theoremName, prv.counterexample || prv.diagnostics);
+        } else {
+          setStage("st-prove", "warn", "STUCK");
+          setVerdict(
+            "warn",
+            "STUCK — PARTIAL PROGRESS",
+            `${theoremName} · ${prv.elapsed_s}s · ${prv.candidates_checked} checked`,
+            "Search budget reached before closing all subgoals. Partial state and diagnostics preserved.",
+            ["Lean 4.14.0", `${prv.open_goals?.length ?? 0} Open Subgoal(s)`]
+          );
+          sections.unshift({
+            title: "FURTHEST PARTIAL PROOF & DIAGNOSTICS",
+            content: (prv.partial_code || leanCode) + "\n\n--- Diagnostics ---\n" + (prv.diagnostics || ""),
+          });
+        }
+        renderSections(sections);
+      } catch (err) {
+        setVerdict("bad", "REQUEST ERROR", "Check server connection", err.message || String(err));
+      } finally {
+        const dt = ((performance.now() - t0) / 1000).toFixed(2);
+        document.getElementById("elapsed-label").textContent = `total ${dt}s`;
+        document.getElementById("btn-static").disabled = false;
+        document.getElementById("btn-full").disabled = false;
+      }
+    }
+
+    async function checkHealth() {
+      const pill = document.getElementById("server-status");
+      try {
+        const res = await fetch("/health");
+        const j = await res.json();
+        if (j.ok) {
+          pill.textContent = `online · ${j.runtime}`;
+          pill.className = "status-pill online";
+          return;
+        }
+      } catch (_) {}
+      pill.textContent = "offline · start ./bin/mycelium serve";
+    }
+
+    loadPreset("bitvec_overflow");
+    checkHealth();
+  </script>
+</body>
+</html>
